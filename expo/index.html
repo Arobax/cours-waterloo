@@ -34,14 +34,23 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none
 .auto #bAuto{display:none}.auto #bNext,.auto #bQuit{display:block}
 .auto #pad{opacity:0;pointer-events:none}
 #pad{transition:opacity .8s}
+#opts{position:absolute;top:max(18px,env(safe-area-inset-top));right:max(18px,env(safe-area-inset-right))}
+#opts button{padding:10px 16px}
+#bLite.on{background:rgba(235,230,220,.18);border-color:rgba(235,230,220,.55);color:rgba(245,240,230,.95)}
+#toast{position:fixed;left:50%;top:max(64px,calc(env(safe-area-inset-top) + 52px));transform:translateX(-50%);z-index:4;pointer-events:none;
+  font:400 11px/1 -apple-system,"Helvetica Neue",Arial,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:rgba(235,230,220,.85);
+  background:rgba(20,20,20,.5);border:1px solid rgba(235,230,220,.2);border-radius:999px;padding:10px 16px;opacity:0;transition:opacity .6s;white-space:nowrap}
+#toast.show{opacity:1}
 @media (pointer:coarse){#pad{width:150px;height:150px}#pad button{width:50px;height:50px}#pad [data-k=f],#pad [data-k=b]{left:50px}#pad [data-k=l],#pad [data-k=r]{top:50px}}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <div id="veil"><div id="word">Entrer</div></div>
+<div id="toast"></div>
 <div id="ui">
   <div id="pad"><button data-k="f" aria-label="Avancer"><i></i></button><button data-k="l" aria-label="Gauche"><i></i></button><button data-k="r" aria-label="Droite"><i></i></button><button data-k="b" aria-label="Reculer"><i></i></button></div>
+  <div id="opts"><button id="bLite" aria-pressed="false">Mode léger</button></div>
   <div id="auto"><button id="bAuto">Visite auto</button><button id="bNext">Étape suivante</button><button id="bQuit">Quitter l’auto</button></div>
 </div>
 <script>
@@ -892,6 +901,8 @@ void main(){vec3 c=texture(uS,uv).rgb/uScale*uExp;c+=texture(uB,uv).rgb*uBK;
   c+=(n-.5)*uGrain*(.35+.65*(1.-abs(l*2.-1.)));c+=(fract(n*13.7)-.5)/255.;
   o=vec4(c*uFade,1.);}`;
 
+// mode léger : réduit la charge image + son sur les appareils modestes (détection auto, bouton, repli auto si ça saccade)
+let LITE=false;
 const R_={};
 function initGL(canvas){
   const gl=canvas.getContext('webgl2',{antialias:false,alpha:false,depth:true,powerPreference:'high-performance'});
@@ -933,18 +944,21 @@ function mkTex(w,h){const gl=R_.gl,t=gl.createTexture();gl.bindTexture(gl.TEXTUR
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);return t}
 function mkFB(tex,depth,w,h){const gl=R_.gl,f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);
-  if(depth){const d=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,d);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,w,h);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,d)}
+  if(depth){const d=gl.createRenderbuffer();R_.rbs.push(d);gl.bindRenderbuffer(gl.RENDERBUFFER,d);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,w,h);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,d)}
   return f}
 function resizeTargets(w,h){
   const gl=R_.gl;R_.w=w;R_.h=h;
   // MSAA HDR
-  const S=Math.min(4,gl.getParameter(gl.MAX_SAMPLES));R_.samples=S;
+  // libère les anciennes cibles (nouvelle taille ou bascule du mode léger)
+  if(R_.msFB){gl.deleteFramebuffer(R_.msFB);gl.deleteFramebuffer(R_.sceneFB);gl.deleteTexture(R_.sceneT);R_.bloom.forEach(b=>{gl.deleteTexture(b.t);gl.deleteFramebuffer(b.f)});gl.deleteTexture(R_.mirT);gl.deleteFramebuffer(R_.mirFB);(R_.rbs||[]).forEach(r=>gl.deleteRenderbuffer(r))}
+  R_.rbs=[];
+  const S=Math.min(LITE?2:4,gl.getParameter(gl.MAX_SAMPLES));R_.samples=S;
   R_.msFB=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,R_.msFB);
-  const cb=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,cb);gl.renderbufferStorageMultisample(gl.RENDERBUFFER,S,R_.fmt,w,h);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.RENDERBUFFER,cb);
-  const db=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,db);gl.renderbufferStorageMultisample(gl.RENDERBUFFER,S,gl.DEPTH_COMPONENT24,w,h);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,db);
+  const cb=gl.createRenderbuffer();R_.rbs.push(cb);gl.bindRenderbuffer(gl.RENDERBUFFER,cb);gl.renderbufferStorageMultisample(gl.RENDERBUFFER,S,R_.fmt,w,h);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.RENDERBUFFER,cb);
+  const db=gl.createRenderbuffer();R_.rbs.push(db);gl.bindRenderbuffer(gl.RENDERBUFFER,db);gl.renderbufferStorageMultisample(gl.RENDERBUFFER,S,gl.DEPTH_COMPONENT24,w,h);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,db);
   R_.sceneT=mkTex(w,h);R_.sceneFB=mkFB(R_.sceneT,false);
-  R_.bloom=[];let bw=w>>1,bh=h>>1;for(let i=0;i<6;i++){const t=mkTex(Math.max(1,bw),Math.max(1,bh));R_.bloom.push({t,f:mkFB(t,false),w:Math.max(1,bw),h:Math.max(1,bh)});bw>>=1;bh>>=1}
-  const mw=Math.max(256,w>>1),mh=Math.max(256,h>>1);R_.mirT=mkTex(mw,mh);R_.mirFB=mkFB(R_.mirT,true,mw,mh);R_.mw=mw;R_.mh=mh;
+  R_.bloom=[];let bw=w>>1,bh=h>>1;for(let i=0;i<(LITE?4:6);i++){const t=mkTex(Math.max(1,bw),Math.max(1,bh));R_.bloom.push({t,f:mkFB(t,false),w:Math.max(1,bw),h:Math.max(1,bh)});bw>>=1;bh>>=1}
+  const mw=Math.max(256,w>>(LITE?2:1)),mh=Math.max(256,h>>(LITE?2:1));R_.mirT=mkTex(mw,mh);R_.mirFB=mkFB(R_.mirT,true,mw,mh);R_.mw=mw;R_.mh=mh;
 }
 // ---------------------------------------------------------------- matrices (colonnes)
 function persp(f,a,n,fa){const t=1/Math.tan(f/2),nf=1/(n-fa);return new Float32Array([t/a,0,0,0,0,t,0,0,0,0,(fa+n)*nf,-1,0,0,2*fa*n*nf,0])}
@@ -968,13 +982,15 @@ function noiseBuf(C,sec,brown){const n=C.sampleRate*sec,b=C.createBuffer(1,n,C.s
   for(let i=0;i<n;i++){const w=Math.random()*2-1;if(brown){l=(l+.02*w)/1.02;d[i]=l*3.5}else d[i]=w}return b}
 function initAudio(){
   const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
-  const C=new AC();AU.C=C;
+  const C=new AC(LITE?{latencyHint:'playback'}:undefined);AU.C=C;
   const master=C.createGain();master.gain.value=0;const comp=C.createDynamicsCompressor();comp.threshold.value=-20;comp.ratio.value=3;comp.attack.value=.01;comp.release.value=.3;
   master.connect(comp).connect(C.destination);AU.master=master;
   master.gain.setTargetAtTime(.9,C.currentTime+.1,1.5);
   AU.fx=C.createGain();AU.fx.connect(master);
   // réverbérations : petits cabinets mats, couloirs, grande salle haute, grande salle blanche, crypte noire
   const R={small:[.7,.16,.55,.004],corr:[1.6,.42,.35,.01],tall:[2.6,.75,.25,.015],large:[3.4,1.0,.12,.02],vast:[5,1.5,.45,.03],out:[.5,.08,.6,.002]};
+  // mode léger : trois réverbérations courtes au lieu de six longues (le convolueur est l'élément le plus coûteux du son)
+  if(LITE){R.small=[.45,.12,.55,.004];R.corr=[.9,.25,.35,.01];R.large=[1.8,.55,.2,.015];delete R.tall;delete R.vast;delete R.out;AU.revMap={small:'small',corr:'corr',tall:'large',large:'large',vast:'large'}}
   AU.rev={};for(const k in R){const cv=C.createConvolver();cv.buffer=makeIR(C,...R[k]);const s=C.createGain();s.gain.value=0;AU.fx.connect(s);s.connect(cv);cv.connect(master);AU.rev[k]=s}
   AU.white=noiseBuf(C,2,false);
   // souffle d'air
@@ -988,10 +1004,10 @@ function initAudio(){
   AU.mP=C.createStereoPanner?C.createStereoPanner():C.createGain();
   AU.mIn.connect(AU.mF).connect(AU.mG).connect(AU.mP).connect(master);
   AU.mRev=C.createGain();AU.mRev.gain.value=0;AU.mG.connect(AU.mRev);
-  const mcv=C.createConvolver();mcv.buffer=makeIR(C,3.2,.95,.15,.02);AU.mRev.connect(mcv);mcv.connect(master);
+  const mcv=C.createConvolver();mcv.buffer=LITE?makeIR(C,1.6,.5,.15,.02):makeIR(C,3.2,.95,.15,.02);AU.mRev.connect(mcv);mcv.connect(master);
   const pw=a=>{const re=new Float32Array(a.length+1),im=new Float32Array(a.length+1);a.forEach((v,i)=>im[i+1]=v);return C.createPeriodicWave(re,im)};
   AU.wLute=pw([1,.62,.4,.3,.22,.14,.1,.07,.05,.035]);AU.wRec=pw([1,.12,.06,.02]);AU.wViol=pw([1,.55,.42,.3,.26,.2,.16,.12,.1,.08,.06,.05]);
-  MUS.next=C.currentTime+.3;AU.on=true;
+  MUS.next=C.currentTime+.3;AU.on=true;if(C.state==='suspended')C.resume();
 }
 // ---------------------------------------------------------------- pas
 function footstep(vel,wood){if(!AU.on)return;const C=AU.C,t=C.currentTime;
@@ -1051,7 +1067,7 @@ function scheduleHalf(t,h,cy){
   for(let i=0;i<4;i++)if(!(sec===1&&i%2))pluck(t+i*q/2+(R()-.5)*.01,tones[pat[i]],.09+(i===0?.05:0));
   // violes intérieures
   if(sec>=1){MUS.alto=nearestChord(MUS.alto,C_.pc,60,69);MUS.ten=nearestChord(MUS.ten,C_.pc,53,62);
-    if(MUS.ten===MUS.alto)MUS.ten-=3;bow(t,MUS.alto,HALF*.95,.045,1700);bow(t,MUS.ten,HALF*.95,.045,1400)}
+    if(MUS.ten===MUS.alto)MUS.ten-=3;if(!LITE){bow(t,MUS.alto,HALF*.95,.045,1700);bow(t,MUS.ten,HALF*.95,.045,1400)}}
   // dessus : flûte à bec (ou viole soprano), avec diminutions
   const cad=h===15,pen=h===14;
   let rh=cad?[2]:RHY[sec===3?3+(R()*3|0):(R()*4|0)];
@@ -1073,7 +1089,7 @@ function musicTick(){if(!AU.on||AU.mLevel<.0005){if(AU.on)MUS.next=Math.max(MUS.
 //  VISITE — caméra, contrôles, visite auto, adaptation de l'œil
 // ============================================================
 const cvs=document.getElementById('c'),veil=document.getElementById('veil'),word=document.getElementById('word');
-const ui=document.getElementById('ui'),bAuto=document.getElementById('bAuto'),bNext=document.getElementById('bNext'),bQuit=document.getElementById('bQuit');
+const ui=document.getElementById('ui'),bAuto=document.getElementById('bAuto'),bNext=document.getElementById('bNext'),bQuit=document.getElementById('bQuit'),bLite=document.getElementById('bLite');
 let gl=null,MESH=null,PMESH=[],MMESH=null,CMESH=null,AVATAR=null,CURT=null;
 const GRADE={ // exposition cible (l'œil adapté), teinte, saturation, contraste, réverbération
   S0:{e:3.4,tint:[1,.97,.93],sat:.9,con:1.04,rev:'small',rv:.35},
@@ -1123,6 +1139,7 @@ function loadRealPaintings(){
 function boot(){
   try{gl=initGL(cvs)}catch(e){console.error(e);gl=null}
   if(!gl){word.textContent='WebGL 2 requis';word.style.opacity=1;return}
+  LITE=detectLite();updLiteBtn();
   setTimeout(async()=>{
     let RP={};if(USE_REAL_PAINTINGS){try{RP=await loadRealPaintings()}catch(e){console.error(e)}}
     // chaque tableau retombe sur la version procédurale si son image réelle n'a pas pu être chargée
@@ -1180,7 +1197,7 @@ cvs.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;co
 const endDrag=e=>{if(drag&&e.pointerId===drag.id)drag=null};cvs.addEventListener('pointerup',endDrag);cvs.addEventListener('pointercancel',endDrag);
 function act(){st.lastAct=performance.now();document.body.classList.remove('idle')}
 const stop=e=>{e.stopPropagation()};
-[bAuto,bNext,bQuit].forEach(b=>b.addEventListener('pointerdown',stop));
+[bAuto,bNext,bQuit,bLite].forEach(b=>b.addEventListener('pointerdown',stop));
 bAuto.addEventListener('click',()=>{act();cutTo(()=>{st.mode='auto';st.tour=0;snapTour();document.body.classList.add('auto')})});
 bNext.addEventListener('click',()=>{act();const n=STEPS.find(s=>s>st.tour+.5);if(n===undefined){endTour(true);return}cutTo(()=>{st.tour=n;snapTour()})});
 bQuit.addEventListener('click',()=>{act();endTour(false)});
@@ -1188,6 +1205,41 @@ function cutTo(fn){st.cut=fn;st.fadeT=0}
 function snapTour(){const p=tourAt(st.tour);st.posF={x:p.x,z:p.z,eye:p.eye};st.lookF=[...p.l]}
 function endTour(cut){const fin=()=>{st.mode='free';document.body.classList.remove('auto');const d=lookDir();cam.yaw=cam.ty=Math.atan2(d[0],-d[2]);cam.pitch=cam.tp=Math.asin(clamp(d[1],-1,1));cam.eye=1.6};
   if(cut)cutTo(fin);else fin()}
+
+// ---------------------------------------------------------------- mode léger
+// détection : écran tactile, ChromeOS/mobile, peu de mémoire/cœurs, rendu logiciel. ?lite=1 / ?lite=0 force le choix ; le choix manuel est mémorisé.
+function detectLite(){
+  const q=new URLSearchParams(location.search).get('lite');if(q==='1')return true;if(q==='0'){st.liteUser=true;return false}
+  try{const v=localStorage.getItem('qtl_lite');if(v==='1'){st.liteUser=true;return true}if(v==='0'){st.liteUser=true;return false}}catch(e){}
+  let weak=false;
+  try{if(matchMedia('(pointer:coarse)').matches)weak=true}catch(e){}
+  if(/CrOS|Android|iPhone|iPad/.test(navigator.userAgent))weak=true;
+  if(navigator.deviceMemory&&navigator.deviceMemory<=4)weak=true;
+  if(navigator.hardwareConcurrency&&navigator.hardwareConcurrency<=2)weak=true;
+  try{const e=gl.getExtension('WEBGL_debug_renderer_info');if(e&&/swiftshader|llvmpipe|softpipe|software/i.test(String(gl.getParameter(e.UNMASKED_RENDERER_WEBGL))))weak=true}catch(e){}
+  return weak}
+function updLiteBtn(){bLite.classList.toggle('on',LITE);bLite.setAttribute('aria-pressed',LITE?'true':'false')}
+let toastT=null;
+function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),2600)}
+function restartAudio(){const old=AU.C;AU.on=false;try{old&&old.close()}catch(e){}
+  for(const k of Object.keys(AU))if(k!=='on')delete AU[k];
+  AU.on=false;try{initAudio()}catch(e){}}
+function applyLite(on,user){
+  if(on===LITE&&!user)return;
+  LITE=on;if(user){st.liteUser=true;try{localStorage.setItem('qtl_lite',on?'1':'0')}catch(e){}}
+  updLiteBtn();
+  if(gl&&R_.w)resize();
+  if(AU.on)restartAudio();
+  toast(on?(user?'Mode léger activé':'Mode léger activé automatiquement'):'Mode léger désactivé')}
+bLite.addEventListener('click',()=>{act();applyLite(!LITE,true)});
+// surveillance : si l'image tourne sous ~27 images/s pendant 5 s (après 2 s de chargement), on passe seul en mode léger
+const PERF={t0:0,acc:0,n:0,done:false};
+function perfWatch(T,raw){
+  if(PERF.done||LITE||!st.started||st.liteUser||document.hidden)return;
+  if(!PERF.t0)PERF.t0=T;
+  if(T-PERF.t0<2||raw<=0||raw>.5)return;
+  PERF.acc+=raw;PERF.n++;
+  if(PERF.acc>=5){PERF.done=true;if(PERF.acc/PERF.n>.037)applyLite(true,false)}}
 
 // ---------------------------------------------------------------- caméra
 function lookDir(){return[Math.cos(cam.pitch)*Math.sin(cam.yaw),Math.sin(cam.pitch),-Math.cos(cam.pitch)*Math.cos(cam.yaw)]}
@@ -1235,7 +1287,7 @@ function update(dt,T){
   if(performance.now()-st.lastAct>4000&&st.mode==='free')document.body.classList.add('idle');
 }
 function audioUpdate(dt,key,speed){if(!AU.on)return;const C=AU.C,t=C.currentTime,G=GRADE[key];
-  for(const k in AU.rev)AU.rev[k].gain.setTargetAtTime(k===G.rev?G.rv:0,t,.6);
+  const rk=AU.revMap?AU.revMap[G.rev]:G.rev;for(const k in AU.rev)AU.rev[k].gain.setTargetAtTime(k===rk?G.rv:0,t,.6);
   AU.airG.gain.setTargetAtTime(key==='R5'?.03:key==='EX'?.015:key==='R3'?.035:.045,t,1);
   let mg=0,mf=300,mr=.4,x=cam.x,z=cam.z,id=st.space?st.space.id:'';
   if(id==='S2A'||id==='S2B'){mg=.012;mf=300;mr=.8}
@@ -1249,8 +1301,8 @@ function audioUpdate(dt,key,speed){if(!AU.on)return;const C=AU.C,t=C.currentTime
   musicTick()}
 
 // ---------------------------------------------------------------- rendu
-function resize(){const dpr=Math.min(window.devicePixelRatio||1,1.5);let w=Math.round(innerWidth*dpr),h=Math.round(innerHeight*dpr);
-  const maxP=2.6e6;if(w*h>maxP){const k=Math.sqrt(maxP/(w*h));w=Math.round(w*k);h=Math.round(h*k)}
+function resize(){const dpr=Math.min(window.devicePixelRatio||1,LITE?1:1.5);let w=Math.round(innerWidth*dpr),h=Math.round(innerHeight*dpr);
+  const maxP=LITE?1.0e6:2.6e6;if(w*h>maxP){const k=Math.sqrt(maxP/(w*h));w=Math.round(w*k);h=Math.round(h*k)}
   cvs.width=w;cvs.height=h;resizeTargets(w,h)}
 let rzT=null;window.addEventListener('resize',()=>{clearTimeout(rzT);rzT=setTimeout(()=>{if(gl)resize()},150)});
 function drawScene(VP,eye,clip,avatar,mirror,camM){
@@ -1306,13 +1358,15 @@ function render(T){
   g.uniform1f(F.u.uVig,.28);g.uniform1f(F.u.uGrain,.022);g.uniform1f(F.u.uScale,R_.scale);g.uniform3fv(F.u.uTint,gd.tint);g.uniform2f(F.u.uRes,w,h);
   quad(F,null,w,h);
 }
-let lastT=0;
-function loop(now){const T=now/1000,dt=Math.min(.05,lastT?T-lastT:.016);lastT=T;
+let lastT=0,lastDraw=0;
+function loop(now){const T=now/1000,raw=lastT?T-lastT:0,dt=Math.min(.05,lastT?T-lastT:.016);lastT=T;
+  perfWatch(T,raw);
   if(st.started)update(dt,T);else{st.fade+=(0-st.fade)*.1}
-  render(T);requestAnimationFrame(loop)}
+  if(!LITE||now-lastDraw>=24){render(T);lastDraw=now}
+  requestAnimationFrame(loop)}
 // accès de test
 window.__qtl={go(x,z,yaw,pitch){cam.x=x;cam.z=z;cam.yaw=cam.ty=yaw;cam.pitch=cam.tp=pitch||0;st.space=spaceAt(x,z)},tour(t){st.mode='auto';st.tour=t;snapTour();document.body.classList.add('auto')},
-  exp(e){st.logE=Math.log(e)},adapt(){const k=GKEY[(spaceAt(cam.x,cam.z)||{id:'S0'}).id];st.logE=Math.log(GRADE[k].e);st.grade={...GRADE[k],tint:[...GRADE[k].tint]}},start,st,cam,dyn(v){st.dynT=v}};
+  exp(e){st.logE=Math.log(e)},adapt(){const k=GKEY[(spaceAt(cam.x,cam.z)||{id:'S0'}).id];st.logE=Math.log(GRADE[k].e);st.grade={...GRADE[k],tint:[...GRADE[k].tint]}},start,st,cam,dyn(v){st.dynT=v},getLite:()=>LITE,setLite(v){applyLite(v,true)},audio:()=>AU};
 boot();
 
 })();
