@@ -2,7 +2,6 @@
   'use strict';
 
   /* ============================ CONFIG ============================ */
-  // ⚠️ Remplace `owner` par ton nom d'utilisateur GitHub.
   const CONFIG = {
     PREFIX: 'daala',
     MAIL_DOMAIN: 'proton.me',
@@ -35,7 +34,6 @@
     return n;
   }
 
-  // Base64 UTF-8 safe (l'API GitHub renvoie du base64 avec des \n)
   function b64Decode(b64) {
     const clean = b64.replace(/[\r\n\s]/g, '');
     const bin = atob(clean);
@@ -61,7 +59,6 @@
   }
 
   /* ======================== LOCAL CONFIG ========================== */
-  // Non-secret uniquement : date d'expiration du PAT.
   function loadConfig() {
     try { return JSON.parse(localStorage.getItem(CONFIG.LOCAL_CONFIG_KEY)) || {}; }
     catch { return {}; }
@@ -71,18 +68,28 @@
   }
 
   /* ============================ STATE ============================= */
-  let state = null;       // contenu d'accounts.json (chargé depuis GitHub)
-  let currentSha = null;  // SHA du fichier au moment du dernier GET
+  let state = null;
+  let currentSha = null;
 
   function defaultState() {
     const active = {};
-    CONFIG.FUNCTIONS.forEach(fn => { active[fn] = { number: null, address: null }; });
-    active.main   = { number: '006', address: buildAddress('main',   '006') };
-    active.second = { number: '000', address: buildAddress('second', '000') };
-    active.third  = { number: '000', address: buildAddress('third',  '000') };
-    active.fourth = { number: '000', address: buildAddress('fourth', '000') };
-    active.fifth  = { number: '000', address: buildAddress('fifth',  '000') };
+    CONFIG.FUNCTIONS.forEach(fn => { active[fn] = { number: null, address: null, subjects: [] }; });
+    active.main   = { number: '006', address: buildAddress('main',   '006'), subjects: [] };
+    active.second = { number: '000', address: buildAddress('second', '000'), subjects: [] };
+    active.third  = { number: '000', address: buildAddress('third',  '000'), subjects: [] };
+    active.fourth = { number: '000', address: buildAddress('fourth', '000'), subjects: [] };
+    active.fifth  = { number: '000', address: buildAddress('fifth',  '000'), subjects: [] };
     return { version: 1, updatedAt: nowISO(), active, archive: [] };
+  }
+
+  function sanitizeSubjects(arr) {
+    return arr
+      .filter(x => x && typeof x.text === 'string' && x.text.trim())
+      .map(x => ({
+        text: String(x.text).slice(0, 200),
+        done: !!x.done,
+        createdAt: x.createdAt || nowISO()
+      }));
   }
 
   function sanitize(s) {
@@ -92,18 +99,26 @@
       const a = s.active[fn];
       s.active[fn] = {
         number:  a && a.number  ? String(a.number)  : null,
-        address: a && a.address ? String(a.address) : null
+        address: a && a.address ? String(a.address) : null,
+        subjects: a && Array.isArray(a.subjects) ? sanitizeSubjects(a.subjects) : []
       };
     });
     if (!Array.isArray(s.archive)) s.archive = [];
-    s.archive = s.archive.filter(e =>
-      e && CONFIG.FUNCTIONS.includes(e.function) && e.number && e.address);
+    s.archive = s.archive
+      .filter(e => e && CONFIG.FUNCTIONS.includes(e.function) && e.number && e.address)
+      .map(e => ({
+        function: e.function,
+        number: String(e.number),
+        address: String(e.address),
+        archivedAt: e.archivedAt || nowISO(),
+        status: e.status === 'waiting' ? 'waiting' : 'obsolete',
+        subjects: Array.isArray(e.subjects) ? sanitizeSubjects(e.subjects) : []
+      }));
     if (!s.updatedAt) s.updatedAt = nowISO();
     return s;
   }
 
   /* ============================ GITHUB ============================ */
-
   function ghUrl() {
     const g = CONFIG.GITHUB;
     return `https://api.github.com/repos/${g.owner}/${g.repo}/contents/${g.path}`;
@@ -143,7 +158,7 @@
     if (res.status === 401) throw new Error('INVALID_TOKEN');
     if (res.status === 403) throw new Error('FORBIDDEN');
     if (res.status === 409) throw new Error('CONFLICT');
-    if (res.status === 422) throw new Error('CONFLICT'); // SHA obsolète ou manquant
+    if (res.status === 422) throw new Error('CONFLICT');
     if (!res.ok) {
       const txt = await res.text();
       throw new Error('HTTP ' + res.status + ' — ' + txt.slice(0, 200));
@@ -153,7 +168,6 @@
   }
 
   /* ======================== LOAD / REFRESH ======================== */
-
   async function load() {
     try {
       const { state: ghState, sha } = await ghRead();
@@ -187,8 +201,7 @@
   }
 
   /* ============================ RENDERING ========================= */
-
-  function render() { renderActive(); renderArchive(); updateBanner(); }
+  function render() { closeSubjectPopup(); renderActive(); renderArchive(); updateBanner(); }
 
   function renderActive() {
     const tbody = $('#active-body');
@@ -211,6 +224,10 @@
         tdAddr.appendChild(link);
       } else { tdAddr.className = 'muted'; tdAddr.textContent = '—'; }
       tr.appendChild(tdAddr);
+
+      const tdSubj = el('td');
+      renderSubjects(tdSubj, a.subjects || [], { type: 'active', fn });
+      tr.appendChild(tdSubj);
 
       const tdStatus = el('td');
       const actions = el('div', 'row-actions');
@@ -257,6 +274,14 @@
       tdAddr.appendChild(a);
       tr.appendChild(tdAddr);
 
+      const tdSubj = el('td');
+      renderSubjects(tdSubj, entry.subjects || [], {
+        type: 'archive',
+        function: entry.function,
+        archivedAt: entry.archivedAt
+      });
+      tr.appendChild(tdSubj);
+
       const d = entry.archivedAt ? new Date(entry.archivedAt) : null;
       tr.appendChild(el('td', 'muted mono',
         d && !isNaN(d) ? d.toISOString().slice(0, 10) : '—'));
@@ -276,8 +301,94 @@
     });
   }
 
-  /* ============================ BANDEAU =========================== */
+  /* ======================= SUBJECT BUBBLES ======================== */
+  let activePopup = null;
 
+  function closeOnEsc(e) { if (e.key === 'Escape') closeSubjectPopup(); }
+
+  function closeSubjectPopup() {
+    if (activePopup) {
+      activePopup.remove();
+      activePopup = null;
+      document.removeEventListener('click', closeSubjectPopup);
+      document.removeEventListener('keydown', closeOnEsc);
+    }
+  }
+
+  function openSubjectPopup(anchor, items) {
+    if (activePopup) { closeSubjectPopup(); return; }
+    const popup = el('div', 'subject-popup');
+    items.forEach(it => {
+      const b = el('button', null, it.label);
+      b.type = 'button';
+      b.addEventListener('click', ev => {
+        ev.stopPropagation();
+        closeSubjectPopup();
+        it.action();
+      });
+      popup.appendChild(b);
+    });
+    document.body.appendChild(popup);
+    const rect = anchor.getBoundingClientRect();
+    popup.style.position = 'fixed';
+    popup.style.zIndex = '100';
+    popup.style.minWidth = '160px';
+    popup.style.top = (rect.bottom + 4) + 'px';
+    popup.style.left = Math.max(4, Math.min(rect.right - 160, window.innerWidth - 170)) + 'px';
+    activePopup = popup;
+    setTimeout(() => {
+      document.addEventListener('click', closeSubjectPopup, { once: true });
+      document.addEventListener('keydown', closeOnEsc);
+    }, 0);
+  }
+
+  function renderSubjects(td, subjects, target) {
+    td.innerHTML = '';
+    const wrap = el('div', 'subjects');
+    subjects.forEach(sub => wrap.appendChild(renderSubjectBubble(sub, target)));
+    const addBtn = el('button', 'btn btn-orange btn-subject-add', '+');
+    addBtn.type = 'button';
+    addBtn.title = 'Add subject';
+    addBtn.addEventListener('click', () => handleAddSubject(target));
+    wrap.appendChild(addBtn);
+    td.appendChild(wrap);
+  }
+
+  function renderSubjectBubble(sub, target) {
+    const bubble = el('span', 'subject' + (sub.done ? ' done' : ''));
+    bubble.appendChild(el('span', 'subject-text', sub.text));
+
+    const toggle = el('button', 'subject-menu-btn', '⋮');
+    toggle.type = 'button';
+    toggle.title = 'Options';
+    toggle.addEventListener('click', e => {
+      e.stopPropagation();
+      openSubjectPopup(toggle, [
+        {
+          label: sub.done ? 'Mark as not done' : 'Mark as done',
+          action: () => handleToggleSubject(target, sub)
+        },
+        {
+          label: 'Delete',
+          action: () => handleDeleteSubject(target, sub)
+        }
+      ]);
+    });
+    bubble.appendChild(toggle);
+    return bubble;
+  }
+
+  function getSubjectHolder(s, target) {
+    if (target.type === 'active') return s.active[target.fn];
+    return s.archive.find(e => e.function === target.function && e.archivedAt === target.archivedAt);
+  }
+
+  function describeTarget(target) {
+    if (target.type === 'active') return `active/${target.fn}`;
+    return `archive/${target.function}#${target.number || '?'}`;
+  }
+
+  /* ============================ BANDEAU =========================== */
   function updateBanner() {
     const cfg = loadConfig();
     const banner = $('#pat-banner');
@@ -307,12 +418,13 @@
   }
 
   /* ============================== MODAL =========================== */
-
   let modalResolve = null;
+  let modalValidate = null;
 
-  function openModal({ title, body = '', okLabel = 'Confirm' }) {
+  function openModal({ title, body = '', okLabel = 'Confirm', validate = null }) {
     return new Promise(resolve => {
       modalResolve = resolve;
+      modalValidate = validate;
       $('#modal-title').textContent = title;
       $('#modal-body').innerHTML = body;
       $('#modal-error').textContent = '';
@@ -327,19 +439,25 @@
 
   function closeModal(result) {
     $('#modal').classList.add('hidden');
+    modalValidate = null;
     const r = modalResolve;
     modalResolve = null;
     if (r) r(result);
   }
 
   $('#modal-ok').addEventListener('click', () => {
-    const pat = $('#modal-body [name="github-pat"]');
+    const body = $('#modal-body');
+    if (modalValidate) {
+      const err = modalValidate(body);
+      if (err) { $('#modal-error').textContent = err; return; }
+    }
+    const pat = body.querySelector('[name="github-pat"]');
     if (pat && !pat.value.trim()) {
       $('#modal-error').textContent = 'Token required.';
       pat.focus();
       return;
     }
-    closeModal({ root: $('#modal-body') });
+    closeModal({ root: body });
   });
   $('#modal-cancel').addEventListener('click', () => closeModal(null));
   $('#modal-body').addEventListener('keydown', e => {
@@ -354,13 +472,12 @@
   });
 
   /* ========================== WRITE FLOW ========================== */
-
-  // Flow unifié : prompt PAT → mutation → PUT → gestion 401/409
   async function performWrite(describeFn, applyFn, commitMsg) {
     const prompt = describeFn();
 
     const bodyHtml = `
-      <p>${prompt.description}</p>
+      ${prompt.description ? `<p>${prompt.description}</p>` : ''}
+      ${prompt.extraBody || ''}
       <label class="pat-label">GitHub token
         <input type="password" name="github-pat" autocomplete="current-password"
                spellcheck="false" placeholder="github_pat_..." required>
@@ -370,7 +487,8 @@
     const res = await openModal({
       title: prompt.title,
       body: bodyHtml,
-      okLabel: prompt.okLabel || 'Confirm'
+      okLabel: prompt.okLabel || 'Confirm',
+      validate: prompt.validate
     });
     if (!res) return;
 
@@ -418,8 +536,69 @@
     }
   }
 
-  /* ============================ ACTIONS =========================== */
+  /* ======================== SUBJECT ACTIONS ======================= */
+  function handleAddSubject(target) {
+    let capturedText = '';
+    performWrite(
+      () => ({
+        title: 'Add subject',
+        description: '',
+        extraBody: `<label>Subject text
+          <input id="subject-text" maxlength="200" placeholder="e.g. synthèse 1">
+        </label>`,
+        okLabel: 'Add',
+        validate: (root) => {
+          const t = root.querySelector('#subject-text').value.trim();
+          if (!t) return 'Subject text is required.';
+          capturedText = t;
+          return null;
+        }
+      }),
+      (s) => {
+        const holder = getSubjectHolder(s, target);
+        if (!holder) return;
+        if (!Array.isArray(holder.subjects)) holder.subjects = [];
+        holder.subjects.push({ text: capturedText, done: false, createdAt: nowISO() });
+      },
+      `Add subject on ${describeTarget(target)}`
+    );
+  }
 
+  function handleToggleSubject(target, sub) {
+    performWrite(
+      () => ({
+        title: sub.done ? 'Mark as not done' : 'Mark as done',
+        description: `Subject: <strong>${esc(sub.text)}</strong>`,
+        okLabel: sub.done ? 'Mark as not done' : 'Mark as done'
+      }),
+      (s) => {
+        const holder = getSubjectHolder(s, target);
+        if (!holder || !Array.isArray(holder.subjects)) return;
+        const i = holder.subjects.findIndex(x => x.createdAt === sub.createdAt);
+        if (i === -1) return;
+        holder.subjects[i].done = !holder.subjects[i].done;
+      },
+      `${sub.done ? 'Reopen' : 'Complete'} subject on ${describeTarget(target)}`
+    );
+  }
+
+  function handleDeleteSubject(target, sub) {
+    performWrite(
+      () => ({
+        title: 'Delete subject',
+        description: `Delete subject <strong>${esc(sub.text)}</strong>?`,
+        okLabel: 'Delete'
+      }),
+      (s) => {
+        const holder = getSubjectHolder(s, target);
+        if (!holder || !Array.isArray(holder.subjects)) return;
+        holder.subjects = holder.subjects.filter(x => x.createdAt !== sub.createdAt);
+      },
+      `Delete subject on ${describeTarget(target)}`
+    );
+  }
+
+  /* ============================ ACTIONS =========================== */
   function handleArchive(fn) {
     const a = state.active[fn];
     if (!a.number) return;
@@ -433,16 +612,21 @@
       (s) => {
         s.archive.push({
           function: fn, number: a.number, address: a.address,
-          archivedAt: nowISO(), status: 'obsolete'
+          archivedAt: nowISO(), status: 'obsolete',
+          subjects: Array.isArray(a.subjects) ? a.subjects.slice() : []
         });
         const waiting = s.archive
           .filter(e => e.function === fn && e.status === 'waiting')
           .sort((x, y) => String(x.archivedAt || '').localeCompare(String(y.archivedAt || '')))[0];
         if (waiting) {
           s.archive = s.archive.filter(e => e !== waiting);
-          s.active[fn] = { number: waiting.number, address: waiting.address };
+          s.active[fn] = {
+            number: waiting.number,
+            address: waiting.address,
+            subjects: Array.isArray(waiting.subjects) ? waiting.subjects.slice() : []
+          };
         } else {
-          s.active[fn] = { number: null, address: null };
+          s.active[fn] = { number: null, address: null, subjects: [] };
         }
       },
       `Archive ${fn} (${a.number})`
@@ -471,7 +655,10 @@
         description: `Create <strong class="mono">${esc(address)}</strong> for function <strong>${esc(fn)}</strong>?`,
         okLabel: 'Create'
       }),
-      (s) => { s.active[fn] = { number, address }; },
+      (s) => {
+        const existing = s.active[fn] && Array.isArray(s.active[fn].subjects) ? s.active[fn].subjects : [];
+        s.active[fn] = { number, address, subjects: existing };
+      },
       `Create ${fn} (${number})`
     );
   }
@@ -517,7 +704,8 @@
 
       const previousState = JSON.parse(JSON.stringify(state));
       const previousSha = currentSha;
-      state.active[fn] = { number, address };
+      const subjects = Array.isArray(state.active[fn].subjects) ? state.active[fn].subjects : [];
+      state.active[fn] = { number, address, subjects };
       state.updatedAt = nowISO();
 
       ghWrite(state, pat, currentSha, `Edit ${fn}`)
@@ -536,7 +724,6 @@
 
   function handleRestore(entry) {
     const fn = entry.function;
-    const current = state.active[fn];
 
     performWrite(
       () => ({
@@ -546,21 +733,29 @@
         okLabel: 'Restore'
       }),
       (s) => {
-        if (current.number) {
+        const currentEntry = s.archive.find(e =>
+          e.function === fn && e.archivedAt === entry.archivedAt);
+        if (!currentEntry) return;
+        const cur = s.active[fn];
+        if (cur.number) {
           s.archive.push({
-            function: fn, number: current.number, address: current.address,
-            archivedAt: nowISO(), status: 'waiting'
+            function: fn, number: cur.number, address: cur.address,
+            archivedAt: nowISO(), status: 'waiting',
+            subjects: Array.isArray(cur.subjects) ? cur.subjects.slice() : []
           });
         }
-        s.archive = s.archive.filter(e => e !== entry);
-        s.active[fn] = { number: entry.number, address: entry.address };
+        s.archive = s.archive.filter(e => e !== currentEntry);
+        s.active[fn] = {
+          number: currentEntry.number,
+          address: currentEntry.address,
+          subjects: Array.isArray(currentEntry.subjects) ? currentEntry.subjects.slice() : []
+        };
       },
       `Restore ${fn} (${entry.number})`
     );
   }
 
   /* =========================== SETTINGS =========================== */
-
   function openSettings() {
     const cfg = loadConfig();
     const bodyHtml = `
@@ -582,11 +777,9 @@
   }
 
   /* ============================ WIRING ============================ */
-
   $('#btn-refresh').addEventListener('click', refresh);
   $('#btn-settings').addEventListener('click', openSettings);
 
   /* ============================= BOOT ============================= */
-
   load().then(render);
 })();

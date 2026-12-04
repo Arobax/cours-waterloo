@@ -1,0 +1,500 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Du gène à la protéine</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+/* Layout: one stage (16:9 canvas, fixed lab-screen palette) + controls + caption card, single column */
+:root{
+  --bg:#eef2f8; --surface:#ffffff; --fg:#13203a; --mute:#5a6a88; --line:#d5deec;
+  --accent:#4a5fb8; --accent-fg:#ffffff; --chip:#e3e9f6;
+  --display:'Sora',ui-sans-serif,system-ui,sans-serif;
+  --body:'Inter',ui-sans-serif,system-ui,sans-serif;
+  --mono:'JetBrains Mono',ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0a1222; --surface:#121d35; --fg:#e6ecfa; --mute:#93a4c6; --line:#243457;
+  --accent:#8fa0f5; --accent-fg:#0a1222; --chip:#1b2948; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0a1222; --surface:#121d35; --fg:#e6ecfa; --mute:#93a4c6; --line:#243457;
+  --accent:#8fa0f5; --accent-fg:#0a1222; --chip:#1b2948; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:16px;line-height:1.55;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:24px 48px}
+.wrap{max-width:1120px;margin:0 auto;display:grid;gap:18px}
+header h1{font-family:var(--display);font-size:clamp(1.6rem,3.5vw,2.4rem);margin:0;text-wrap:balance;letter-spacing:-.01em}
+header p{margin:.3rem 0 0;color:var(--mute);max-width:70ch}
+.stage{position:relative;border-radius:14px;overflow:hidden;background:#0e1830;aspect-ratio:16/9;max-width:100%;box-shadow:0 10px 40px rgba(10,20,50,.25)}
+canvas{display:block;width:100%;height:100%}
+.controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.controls button{font:600 14px var(--body);border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:999px;padding:8px 14px;cursor:pointer}
+.controls button.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent);min-width:96px}
+.controls button:focus-visible,.chapters button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+#scrub{flex:1;min-width:140px;accent-color:var(--accent)}
+.time{font:500 13px var(--mono);color:var(--mute);font-variant-numeric:tabular-nums}
+select{font:500 14px var(--body);background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:6px}
+.chapters{display:flex;flex-wrap:wrap;gap:6px}
+.chapters button{font:500 13px var(--body);border:0;background:var(--chip);color:var(--fg);border-radius:8px;padding:6px 10px;cursor:pointer}
+.chapters button span{font-family:var(--mono);color:var(--mute);margin-right:6px}
+.chapters button[aria-current="true"]{background:var(--accent);color:var(--accent-fg)}
+.chapters button[aria-current="true"] span{color:inherit}
+.caption{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px 22px;display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:24px}
+@media (max-width:760px){.caption{grid-template-columns:minmax(0,1fr)}}
+.caption .kick{font:600 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+.caption h2{font-family:var(--display);margin:.2rem 0 .5rem;font-size:1.45rem;text-wrap:balance}
+.caption p{margin:0 0 .6rem;max-width:65ch}
+.more{background:var(--chip);border-radius:10px;padding:14px 16px;font-size:15px}
+.more h3{font:600 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;margin:0 0 .4rem;color:var(--mute)}
+.more p{margin:0 0 .5rem}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px}
+.notes section{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px 20px;min-width:0}
+.notes h3{font-family:var(--display);font-size:1.05rem;margin:0 0 .5rem}
+.notes dl{margin:0;display:grid;gap:6px}
+.notes dt{font-weight:600}
+.notes dd{margin:0 0 4px;color:var(--mute)}
+.notes ul{margin:0;padding-left:1.1rem;color:var(--mute)}
+code,.seq{font-family:var(--mono);font-size:.92em}
+.seq{word-break:break-all}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Du gène à la protéine</h1>
+    <p>Un gène de 90 nucléotides suivi pas à pas : ADN double brin, transcription, maturation, épissage, export, puis traduction sur un ribosome libre et sur le réticulum.</p>
+  </header>
+
+  <div class="stage"><canvas id="cv" aria-label="Animation du gène à la protéine" role="img"></canvas></div>
+
+  <div class="controls">
+    <button id="prev" aria-label="Étape précédente">◀ Préc.</button>
+    <button id="play" class="primary">Pause</button>
+    <button id="next" aria-label="Étape suivante">Suiv. ▶</button>
+    <input id="scrub" type="range" min="0" max="1000" step="1" value="0" aria-label="Position dans l'animation">
+    <span class="time" id="time">0:00</span>
+    <label class="time" for="speed">Vitesse</label>
+    <select id="speed"><option value="0.5">0,5×</option><option value="0.75">0,75×</option><option value="1" selected>1×</option><option value="1.5">1,5×</option></select>
+  </div>
+
+  <nav class="chapters" id="chapters" aria-label="Étapes"></nav>
+
+  <article class="caption" aria-live="polite">
+    <div><div class="kick" id="kick"></div><h2 id="ctitle"></h2><div id="ctext"></div></div>
+    <aside class="more"><h3>Pour aller plus loin</h3><div id="cmore"></div></aside>
+  </article>
+
+  <div class="notes">
+    <section>
+      <h3>Le gène modèle (brin codant)</h3>
+      <p class="seq"><b>ATGGCTCTGTTAGCCCTGATTGCA</b><i>GTAAGTCTTTCCTTTCAG</i><b>GCAAAAGATGAGCTGGAAAAG</b><i>GTGAGTTCCTTCCAG</i><b>CGTTGGAAATAA</b></p>
+      <p style="color:var(--mute);margin:0">Gras : exons (24 + 21 + 12 = 57 nt). Italique : introns (18 + 15 nt), qui commencent par GT et finissent par AG. Protéine obtenue : <code>M-A-L-L-A-L-I-A-A-K-D-E-L-E-K-R-W-K</code> (18 acides aminés).</p>
+    </section>
+    <section>
+      <h3>Mini-glossaire</h3>
+      <dl>
+        <dt>Transcription</dt><dd>ADN → ARN, dans le noyau, par l'ARN polymérase.</dd>
+        <dt>Épissage</dt><dd>Retrait des introns et soudure des exons.</dd>
+        <dt>Traduction</dt><dd>ARNm → protéine, sur le ribosome, avec les ARNt.</dd>
+        <dt>Codon</dt><dd>3 nucléotides de l'ARNm = 1 acide aminé (ou STOP).</dd>
+      </dl>
+    </section>
+    <section>
+      <h3>Ce qui est simplifié ici</h3>
+      <ul>
+        <li>L'ADN est déroulé à plat (en vrai : double hélice enroulée autour d'histones).</li>
+        <li>Le brin complémentaire apparaît d'un coup (en vrai : réplication).</li>
+        <li>Promoteur, facteurs de transcription et facteurs d'initiation ne sont pas montrés.</li>
+        <li>Introns et peptide signal sont très courts (en vrai : centaines de nt, ~20 acides aminés).</li>
+      </ul>
+    </section>
+  </div>
+</div>
+
+<script>
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const W=1600,H=900;
+if(!ctx.roundRect){ctx.roundRect=function(x,y,w,h,r){r=Math.min(r,w/2,h/2);this.moveTo(x+r,y);this.arcTo(x+w,y,x+w,y+h,r);this.arcTo(x+w,y+h,x,y+h,r);this.arcTo(x,y+h,x,y,r);this.arcTo(x,y,x+w,y,r);this.closePath();};}
+const DISP="'Sora',system-ui,sans-serif",BODY="'Inter',system-ui,sans-serif",MONO="'JetBrains Mono',ui-monospace,monospace";
+const INK='#e8eefc',MUTE='#8fa3c7',DARK='#0f1830';
+const BC={A:'#ff7a59',T:'#ffc845',G:'#3ddc97',C:'#4cc9f0',U:'#d29bff'};
+const COL={e1:'#2ec4b6',e2:'#5aa9ff',e3:'#9d8cff',intr:'#56627e',cap:'#ffc845',tail:'#ff7a59',trna:'#f78fb3',rs:'#4a5fb8',rl:'#7b8ef0',srp:'#7bc950',hyd:'#ffb703',pol:'#4cc9f0',neu:'#c9d6ee',mem:'#5ec2b7'};
+const E1='ATGGCTCTGTTAGCCCTGATTGCA',I1='GTAAGTCTTTCCTTTCAG',E2='GCAAAAGATGAGCTGGAAAAG',I2='GTGAGTTCCTTCCAG',E3='CGTTGGAAATAA';
+const SEQ=E1+I1+E2+I2+E3;
+const COMP={A:'T',T:'A',G:'C',C:'G'};
+const REG=[{n:'Exon 1',s:0,e:24,c:COL.e1},{n:'Intron 1',s:24,e:42,c:COL.intr,i:1},{n:'Exon 2',s:42,e:63,c:COL.e2},{n:'Intron 2',s:63,e:78,c:COL.intr,i:1},{n:'Exon 3',s:78,e:90,c:COL.e3}];
+const MRNA=(E1+E2+E3).replace(/T/g,'U');
+const CODONS=[];for(let i=0;i<MRNA.length;i+=3)CODONS.push(MRNA.slice(i,i+3));
+const AA='MALLALIAAKDELEKRWK';
+const AA3={M:'Met',A:'Ala',L:'Leu',I:'Ile',K:'Lys',D:'Asp',E:'Glu',R:'Arg',W:'Trp'};
+const RC={A:'U',U:'A',G:'C',C:'G'};
+const cls=a=>'AVLIMFWYC'.includes(a)?COL.hyd:'KRDEHNQST'.includes(a)?COL.pol:COL.neu;
+
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const ease=x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2;
+const lin=(p,a,b)=>clamp((p-a)/(b-a));
+const seg=(p,a,b)=>ease(lin(p,a,b));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const hash=k=>{const s=Math.sin(k*127.1+311.7)*43758.5453;return s-Math.floor(s)};
+const xi=i=>88+i*16;
+
+function rr(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r);}
+function circ(x,y,r,fill,stroke,lw=2){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.lineWidth=lw;ctx.strokeStyle=stroke;ctx.stroke();}}
+function ell(x,y,rx,ry,fill,stroke,lw=3){ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.lineWidth=lw;ctx.strokeStyle=stroke;ctx.stroke();}}
+function txt(s,x,y,o={}){const{size=22,color=INK,align='center',weight=600,fam=DISP,alpha=1,base='middle'}=o;if(alpha<=0)return;ctx.save();ctx.globalAlpha*=alpha;ctx.font=`${weight} ${size}px ${fam}`;ctx.fillStyle=color;ctx.textAlign=align;ctx.textBaseline=base;ctx.fillText(s,x,y);ctx.restore();}
+function pill(s,x,y,o={}){const{color='#ffffff',fg=DARK,alpha=1,size=19,align='center'}=o;if(alpha<=0)return;ctx.save();ctx.globalAlpha*=alpha;ctx.font=`600 ${size}px ${BODY}`;const w=ctx.measureText(s).width+size*1.2,h=size*1.8;const x0=align==='left'?x:align==='right'?x-w:x-w/2;rr(x0,y-h/2,w,h,h/2);ctx.fillStyle=color;ctx.fill();ctx.fillStyle=fg;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(s,x0+w/2,y+1);ctx.restore();}
+function callout(s,x,y,tx,ty,alpha,o={}){if(alpha<=0)return;ctx.save();ctx.globalAlpha*=alpha;ctx.strokeStyle='rgba(232,238,252,.7)';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(tx,ty);ctx.lineTo(x,y);ctx.stroke();circ(tx,ty,4,INK);ctx.restore();pill(s,x,y,{alpha,...o});}
+function arrow(x1,y1,x2,y2,color=INK,alpha=1,w=3){if(alpha<=0)return;ctx.save();ctx.globalAlpha*=alpha;ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=w;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();const a=Math.atan2(y2-y1,x2-x1);ctx.beginPath();ctx.moveTo(x2,y2);ctx.lineTo(x2-14*Math.cos(a-.45),y2-14*Math.sin(a-.45));ctx.lineTo(x2-14*Math.cos(a+.45),y2-14*Math.sin(a+.45));ctx.closePath();ctx.fill();ctx.restore();}
+function cell(x,y,b,alpha=1,w=14,h=26,fs=12){if(alpha<=0)return;ctx.save();ctx.globalAlpha*=alpha;rr(x-w/2,y-h/2,w,h,4);ctx.fillStyle=BC[b];ctx.fill();ctx.font=`700 ${fs}px ${MONO}`;ctx.fillStyle=DARK;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(b,x,y+1);ctx.restore();}
+function bead(x,y,a,alpha=1,r=12){if(alpha<=0)return;ctx.save();ctx.globalAlpha*=alpha;circ(x,y,r,cls(a),'#0e1830',2);ctx.font=`700 ${r}px ${MONO}`;ctx.fillStyle=DARK;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(a,x,y+1);ctx.restore();}
+function bg(){const g=ctx.createRadialGradient(800,380,80,800,450,1000);g.addColorStop(0,'#1a2b4c');g.addColorStop(1,'#0d172d');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);ctx.fillStyle='rgba(255,255,255,.035)';for(let x=20;x<W;x+=40)for(let y=20;y<H;y+=40)ctx.fillRect(x,y,2,2);}
+function header(n,title,alpha=1){pill(`ÉTAPE ${n} / 12`,50,52,{align:'left',size:15,color:'rgba(143,163,199,.25)',fg:INK,alpha});txt(title,52,100,{size:40,weight:700,align:'left',alpha});}
+
+/* ribosome parts; f=1 normal (large on top), f=-1 flipped */
+function ribSmall(cx,cy,s,a,f=1){if(a<=0)return;ctx.save();ctx.globalAlpha*=a;ell(cx,cy+50*s*f,175*s,44*s,COL.rs,'#7d8fe0',2);ctx.restore();}
+function ribLarge(cx,cy,s,a,f=1,mode='fill'){if(a<=0)return;ctx.save();ctx.globalAlpha*=a;const y=cy-75*s*f;
+ if(mode==='fill'){ell(cx,y,200*s,115*s,'rgba(123,142,240,.25)');ctx.strokeStyle='rgba(200,210,255,.18)';ctx.lineWidth=3;for(let k=0;k<4;k++){ctx.beginPath();for(let x=-140;x<=140;x+=8){const yy=y-60*s+k*36*s+Math.sin(x/14+k)*6*s;x===-140?ctx.moveTo(cx+x*s,yy):ctx.lineTo(cx+x*s,yy);}ctx.stroke();}}
+ else ell(cx,y,200*s,115*s,null,'#a9b6ff',3);ctx.restore();}
+function trna(x,yB,anti,aa,a=1,s=1){if(a<=0)return;ctx.save();ctx.globalAlpha*=a;ctx.translate(x,yB);ctx.scale(s,s);ctx.fillStyle=COL.trna;
+ rr(-11,-96,22,72,8);ctx.fill();circ(-34,-92,17,COL.trna);circ(34,-92,17,COL.trna);rr(-8,-138,16,48,6);ctx.fillStyle=COL.trna;ctx.fill();
+ rr(-32,-28,64,26,8);ctx.fillStyle='#ffc2d6';ctx.fill();ctx.font=`700 15px ${MONO}`;ctx.textAlign='center';ctx.textBaseline='middle';
+ for(let j=0;j<3;j++){ctx.fillStyle=BC[anti[j]];ctx.fillText(anti[j],-19+j*19,-14);}
+ ctx.restore();if(aa)bead(x,yB-150*s,aa,a,15*s);}
+/* ---------- Scene 1: la cellule ---------- */
+function s1(p,T){
+ header(1,'La cellule : où tout se passe',seg(p,0,.08));
+ const a=seg(p,0,.12);ctx.save();ctx.globalAlpha=a;
+ rr(90,150,1420,600,260);ctx.fillStyle='#172a4f';ctx.fill();ctx.lineWidth=5;ctx.strokeStyle='#4767a8';ctx.stroke();
+ for(let k=0;k<44;k++){const x=900+hash(k)*540,y=220+hash(k+99)*460;circ(x,y+Math.sin(T+k)*3,6,'#a9b6ff');}
+ for(const r of [242,270,298]){ctx.beginPath();ctx.arc(520,450,r,-1.15,1.15);ctx.lineWidth=14;ctx.strokeStyle='rgba(94,194,183,.55)';ctx.lineCap='round';ctx.stroke();
+  for(let t=-1.1;t<=1.1;t+=.11)circ(520+(r+11)*Math.cos(t),450+(r+11)*Math.sin(t),3.5,'#a9b6ff');}
+ circ(520,450,205,'#22396a','#7d9be0',3);ctx.beginPath();ctx.arc(520,450,195,0,7);ctx.lineWidth=2;ctx.stroke();
+ ctx.save();ctx.beginPath();ctx.arc(520,450,190,0,7);ctx.clip();
+ for(let k=0;k<7;k++){ctx.beginPath();for(let x=340;x<=700;x+=6){const y=330+k*38+14*Math.sin(x/17+k*1.7+T*.8);x===340?ctx.moveTo(x,y):ctx.lineTo(x,y);}ctx.strokeStyle='rgba(255,200,69,.55)';ctx.lineWidth=2.5;ctx.stroke();}
+ ctx.restore();circ(590,390,44,'#3a5aa0');
+ for(let k=0;k<12;k++){const t=k*Math.PI/6;circ(520+200*Math.cos(t),450+200*Math.sin(t),6,'#0d172d','#7d9be0',2);}
+ ctx.restore();
+ callout('Noyau : contient l\'ADN',300,215,430,330,seg(p,.15,.22));
+ callout('Nucléole : fabrique les ARNr',330,700,575,420,seg(p,.24,.31));
+ callout('REG (réticulum endoplasmique granuleux)',860,195,770,330,seg(p,.33,.40));
+ callout('Ribosomes libres',1260,200,1180,300,seg(p,.42,.49));
+ callout('Cytoplasme',1250,700,1150,620,seg(p,.5,.56));
+ const b=y=>y;const k=[seg(p,.62,.7),seg(p,.7,.78),seg(p,.78,.86),seg(p,.86,.94)];
+ pill('ADN',470,830,{alpha:k[0],color:COL.cap,size:24});
+ arrow(525,830,720,830,INK,k[1]);txt('transcription',622,800,{size:17,color:MUTE,alpha:k[1]});
+ pill('ARN',790,830,{alpha:k[1],color:BC.U,size:24});
+ arrow(845,830,1040,830,INK,k[2]);txt('traduction',942,800,{size:17,color:MUTE,alpha:k[2]});
+ pill('Protéine',1140,830,{alpha:k[3],color:COL.hyd,size:24});
+}
+/* ---------- DNA ladder ---------- */
+const YT=400,YB=444;
+const offAt=(i,xb,amp)=>amp?amp*Math.exp(-(((xi(i)-xb)/48)**2)):0;
+function dna(o){const{top=90,bot=90,xb=-999,amp=0,bond=1,topA=1,botA=1,hl=null}=o;
+ ctx.lineWidth=3;ctx.strokeStyle='rgba(180,200,240,.5)';
+ if(top>0){ctx.save();ctx.globalAlpha*=topA;ctx.beginPath();for(let i=0;i<top;i++){const y=YT-offAt(i,xb,amp)-17;i?ctx.lineTo(xi(i),y):ctx.moveTo(xi(i),y);}ctx.stroke();ctx.restore();}
+ if(bot>0){ctx.save();ctx.globalAlpha*=botA;ctx.beginPath();for(let i=0;i<bot;i++){const y=YB+offAt(i,xb,amp)+17;i?ctx.lineTo(xi(i),y):ctx.moveTo(xi(i),y);}ctx.stroke();ctx.restore();}
+ const nb=Math.min(top,bot);ctx.lineWidth=1.5;
+ for(let i=0;i<nb;i++){const of=offAt(i,xb,amp);if(of>5)continue;const n=(SEQ[i]==='A'||SEQ[i]==='T')?2:3;ctx.strokeStyle=`rgba(232,238,252,${.6*bond*(1-of/5)*Math.min(topA,botA)})`;
+  for(let k=0;k<n;k++){const x=xi(i)+(n===2?(k?3:-3):(k-1)*4);ctx.beginPath();ctx.moveTo(x,YT+13);ctx.lineTo(x,YB-13);ctx.stroke();}}
+ for(let i=0;i<top;i++)cell(xi(i),YT-offAt(i,xb,amp),SEQ[i],topA*(hl?hl(i):1));
+ for(let i=0;i<bot;i++)cell(xi(i),YB+offAt(i,xb,amp),COMP[SEQ[i]],botA*(hl?hl(i):1));
+}
+function regionBars(a,y=345){if(a<=0)return;for(const r of REG){ctx.save();ctx.globalAlpha*=a;rr(xi(r.s)-7,y-6,(r.e-r.s)*16-2,12,6);ctx.fillStyle=r.c;ctx.fill();ctx.restore();txt(r.n,(xi(r.s)+xi(r.e-1))/2,y-24,{size:17,color:r.i?MUTE:INK,alpha:a});}}
+function ends(top,bot,a){txt("5'",58,YT,{size:20,color:MUTE,alpha:a*top});txt("3'",1548,YT,{size:20,color:MUTE,alpha:a*top});txt("3'",58,YB,{size:20,color:MUTE,alpha:a*bot});txt("5'",1548,YB,{size:20,color:MUTE,alpha:a*bot});}
+
+/* ---------- Scene 2: le gène ---------- */
+function s2(p,T){header(2,'Un gène de 90 nucléotides',seg(p,0,.06));
+ const n=Math.floor(90*lin(p,.05,.5));dna({top:n,bot:0});ends(1,0,seg(p,.05,.1));
+ txt('Brin codant',88,320,{size:18,color:MUTE,align:'left',alpha:seg(p,.05,.1)*(1-seg(p,.55,.6))});
+ regionBars(seg(p,.55,.68));
+ const g=seg(p,.72,.8);
+ for(const r of REG)if(r.i){ctx.save();ctx.globalAlpha=g;ctx.strokeStyle='#ffffff';ctx.lineWidth=2;rr(xi(r.s)-9,YT-16,32,32,6);ctx.stroke();rr(xi(r.e-2)-9,YT-16,32,32,6);ctx.stroke();ctx.restore();
+  txt('GT',xi(r.s)+8,YT+34,{size:15,fam:MONO,alpha:g});txt('AG',xi(r.e-2)+8,YT+34,{size:15,fam:MONO,alpha:g});}
+ callout('ATG : codon de départ',260,520,xi(1),YT+16,seg(p,.82,.88),{color:COL.e1});
+ callout('Introns : bornés par GT…AG',900,520,xi(70),YT+40,seg(p,.84,.9));
+ const L=seg(p,.2,.35);[['A','adénine'],['T','thymine'],['G','guanine'],['C','cytosine']].forEach(([b,nm],k)=>{const x=420+k*200;cell(x,640,b,L,30,40,20);txt(nm,x+28,640,{size:19,align:'left',weight:500,fam:BODY,alpha:L});});
+ txt('4 lettres seulement : tout le génome est écrit avec cet alphabet',800,720,{size:20,color:MUTE,weight:500,fam:BODY,alpha:L});
+}
+/* ---------- Scene 3: brin complémentaire ---------- */
+function s3(p,T){header(3,'Le brin complémentaire',seg(p,0,.06));
+ const n=Math.floor(90*lin(p,.08,.55));dna({top:90,bot:n});ends(1,n>0?1:0,1);
+ txt('Brin codant',88,350,{size:18,color:MUTE,align:'left'});txt('Brin complémentaire (matrice)',88,494,{size:18,color:MUTE,align:'left',alpha:seg(p,.08,.15)});
+ arrow(700,350,900,350,MUTE,seg(p,.6,.7),2);arrow(900,494,700,494,MUTE,seg(p,.6,.7),2);
+ txt('antiparallèles : 5\'→3\' en face de 3\'→5\'',800,540,{size:18,color:MUTE,fam:BODY,weight:500,alpha:seg(p,.6,.7)});
+ const r=seg(p,.15,.3);
+ cell(560,660,'A',r,34,44,22);txt('⟷',620,660,{size:28,alpha:r});cell(680,660,'T',r,34,44,22);txt('2 liaisons H',620,712,{size:17,color:MUTE,fam:BODY,alpha:r});
+ cell(920,660,'G',r,34,44,22);txt('⟷',980,660,{size:28,alpha:r});cell(1040,660,'C',r,34,44,22);txt('3 liaisons H',980,712,{size:17,color:MUTE,fam:BODY,alpha:r});
+ txt('Règle d\'appariement : A avec T, G avec C',800,600,{size:22,alpha:r});
+ pill('En vrai, les deux brins s\'enroulent en double hélice : ici on la déroule à plat',800,800,{alpha:seg(p,.75,.85),color:'rgba(143,163,199,.25)',fg:INK,size:18});
+}
+/* ---------- Scene 4: transcription ---------- */
+function s4(p,T){header(4,'Transcription : ADN → ARN',seg(p,0,.05));
+ const xb=p<.1?lerp(-80,70,seg(p,0,.1)):p<.86?lerp(70,1545,lin(p,.1,.86)):lerp(1545,1760,seg(p,.86,.97));
+ const amp=42*seg(p,.03,.1)*(1-seg(p,.86,.94));
+ dna({top:90,bot:90,xb,amp});ends(1,1,1);
+ txt('Brin codant',88,340,{size:17,color:MUTE,align:'left'});txt('Brin matrice (lu par l\'enzyme)',88,505,{size:17,color:MUTE,align:'left'});
+ for(let i=0;i<90;i++){if(xi(i)>xb-6)continue;const k=clamp((xb-xi(i))/150);const y=lerp(YB+offAt(i,xb,amp)+34,600,ease(k));const b=SEQ[i]==='T'?'U':SEQ[i];cell(xi(i),y,b,1);}
+ if(xb<1700){const pa=1-seg(p,.88,.97);
+  for(let k=0;k<14;k++){const a=k*.45+T*1.3,rad=115+28*Math.sin(T*2+k);cell(xb+Math.cos(a)*rad,450+Math.sin(a)*rad*.8,'AUGC'[k%4],.55*pa*seg(p,.05,.12),12,20,10);}
+  ctx.save();ctx.globalAlpha=pa;ell(xb,450,72,96,'rgba(210,155,255,.16)',BC.U,3);ctx.restore();
+  pill('ARN polymérase II',xb,322,{color:BC.U,alpha:pa*seg(p,.04,.1),size:17});}
+ pill('dans l\'ARN, U (uracile) remplace T',1180,710,{color:BC.U,alpha:seg(p,.3,.36)*(1-seg(p,.84,.88)),size:18});
+ pill('polymérisation : un nucléotide après l\'autre, sens 5\'→3\'',560,710,{color:'rgba(143,163,199,.25)',fg:INK,alpha:seg(p,.42,.48)*(1-seg(p,.84,.88)),size:18});
+ const e=seg(p,.88,.96);txt("5'",58,600,{size:20,color:MUTE,alpha:e});txt("3'",1548,600,{size:20,color:MUTE,alpha:e});
+ pill('pré-ARN messager : 90 nucléotides, copie du brin codant',800,670,{color:BC.U,alpha:e,size:19});
+}
+/* ---------- blocks ---------- */
+const BX=140,NW=14,BY=460;
+function block(x,w,y,r,a){if(a<=0)return;ctx.save();ctx.globalAlpha*=a;rr(x,y-27,w,54,10);ctx.fillStyle=r.c;ctx.fill();
+ if(r.i){ctx.save();rr(x,y-27,w,54,10);ctx.clip();ctx.strokeStyle='rgba(255,255,255,.12)';ctx.lineWidth=6;for(let k=-60;k<w+60;k+=18){ctx.beginPath();ctx.moveTo(x+k,y+30);ctx.lineTo(x+k+40,y-30);ctx.stroke();}ctx.restore();}
+ ctx.restore();txt(r.n,x+w/2,y,{size:18,color:r.i?'#c9d3ea':DARK,alpha:a});}
+function cap(x,y,a){if(a<=0)return;ctx.save();ctx.globalAlpha*=a;circ(x,y,18,COL.cap,'#0e1830',3);ctx.beginPath();ctx.moveTo(x-16,y-12);ctx.lineTo(x,y-34);ctx.lineTo(x+16,y-12);ctx.fillStyle=COL.cap;ctx.fill();ctx.restore();txt('G',x,y+1,{size:14,fam:MONO,color:DARK,alpha:a});}
+function tail(x,y,n,a){for(let k=0;k<n;k++)cell(x+k*13+7,y,'A',a,12,24,11);}
+/* ---------- Scene 5: maturation ---------- */
+function s5(p,T){header(5,'Maturation : coiffe et queue poly-A',seg(p,0,.05));
+ const m=seg(p,0,.25),fa=1-seg(p,.2,.32);
+ for(let i=0;i<90;i++){const b=SEQ[i]==='T'?'U':SEQ[i];cell(lerp(xi(i),BX+i*NW+7,m),lerp(600,BY,m),b,fa);}
+ const ba=seg(p,.2,.35);for(const r of REG)block(BX+r.s*NW,(r.e-r.s)*NW-3,BY,r,ba);
+ const g=seg(p,.35,.45);for(const r of REG)if(r.i){txt('GU',BX+r.s*NW+14,BY+46,{size:15,fam:MONO,alpha:g,color:MUTE});txt('AG',BX+r.e*NW-18,BY+46,{size:15,fam:MONO,alpha:g,color:MUTE});}
+ pill('vue simplifiée : 1 bloc = 1 exon ou 1 intron',800,640,{alpha:seg(p,.3,.38),color:'rgba(143,163,199,.25)',fg:INK,size:18});
+ const c=seg(p,.45,.6);cap(112,BY,c);callout('coiffe 5\' (m7G) : protège et sert de poignée au ribosome',420,330,112,BY-36,c,{color:COL.cap});
+ const n=Math.floor(11*lin(p,.62,.86));tail(BX+90*NW,BY,n,1);
+ callout('queue poly-A 3\' : ralentit la dégradation',1180,330,BX+90*NW+60,BY-16,seg(p,.75,.85),{color:COL.tail});
+ txt("5'",112,BY+60,{size:20,color:MUTE});txt("3'",1560,BY+60,{size:20,color:MUTE,alpha:seg(p,.8,.9)});
+}
+/* ---------- Scene 6: épissage ---------- */
+function intronLoop(xL,xR,y,L,fly){if(fly>=1)return;ctx.save();ctx.globalAlpha*=1-fly;ctx.translate(0,-fly*170);const h=40+L*160,mid=(xL+xR)/2,sp=(xR-xL)/2+70*L;
+ ctx.beginPath();ctx.moveTo(xL,y);ctx.bezierCurveTo(mid-sp*1.2,y-h,mid+sp*1.2,y-h,xR,y);ctx.lineWidth=26;ctx.strokeStyle=COL.intr;ctx.lineCap='round';ctx.stroke();ctx.restore();}
+function s6(p,T){header(6,'Épissage : on retire les introns',seg(p,0,.05));
+ const q1=lin(p,0,.45),q2=lin(p,.45,.9);
+ const w=r=>(r.e-r.s)*NW;const sh1=w(REG[1])*seg(q1,.3,.78),sh2=w(REG[3])*seg(q2,.3,.78);
+ const x0=BX,x1=x0+w(REG[0]),x2=x1+w(REG[1])-sh1,x3=x2+w(REG[2]),x4=x3+w(REG[3])-sh2;
+ const ints=[[x1,x2,q1,REG[1]],[x3,x4,q2,REG[3]]];
+ for(const[a,b,q,r]of ints){if(q<.25)block(a,b-a-3,BY,r,1);else intronLoop(a,b,BY,seg(q,.25,.6),seg(q,.62,.9));}
+ block(x0,w(REG[0])-3,BY,REG[0],1);block(x2,w(REG[2])-3,BY,REG[2],1);block(x4,w(REG[4])-3,BY,REG[4],1);
+ cap(112,BY,1);tail(x4+w(REG[4]),BY,11,1);
+ ints.forEach(([a,b,q],k)=>{const al=seg(q,.02,.2)*(1-seg(q,.72,.86));if(al<=0)return;const yy=lerp(BY+200,BY+66,seg(q,0,.22));
+  ctx.save();ctx.globalAlpha=al;circ(a,yy,30,'rgba(241,91,181,.3)','#f15bb5',3);circ(b,yy,30,'rgba(241,91,181,.3)','#f15bb5',3);ctx.restore();
+  pill('splicéosome',(a+b)/2,yy+58,{color:'#f15bb5',alpha:al,size:16});
+  const f=lin(q,.8,1);if(f>0&&f<1){ctx.save();ctx.globalAlpha=1-f;circ(b,BY,12+40*f,null,'#ffffff',3);ctx.restore();}
+  const t=seg(q,.6,.7)*(1-seg(q,.92,1));pill(k?'Intron 2 → lasso, dégradé':'Intron 1 → lasso, dégradé',(a+b)/2,BY-250,{alpha:t,color:COL.intr,fg:INK,size:17});
+  pill('exons soudés',b,BY+60,{alpha:seg(q,.8,.9)*(1-seg(q,.95,1)),color:INK,size:16});});
+ const e=seg(p,.9,.97);pill('ARNm mature : coiffe + 3 exons (57 nt = 19 codons) + queue poly-A',800,680,{alpha:e,color:INK,size:20});
+}
+/* ---------- Scene 7: export ---------- */
+const NC={x:430,y:450,r:300};
+function nucleus(){circ(NC.x,NC.y,NC.r,'#1d3260','#7d9be0',3);ctx.beginPath();ctx.arc(NC.x,NC.y,NC.r-10,0,7);ctx.lineWidth=2;ctx.stroke();
+ for(const t of [0,-.6,.6,1.3,-1.3,2.2,-2.2,3.14]){const x=NC.x+(NC.r-5)*Math.cos(t),y=NC.y+(NC.r-5)*Math.sin(t);circ(x,y,13,'#0d172d','#a9b6ff',3);}}
+function strip(head,yf,a=1){const cols=[COL.cap].concat(Array(13).fill(COL.e1),Array(11).fill(COL.e2),Array(7).fill(COL.e3),Array(6).fill(COL.tail));
+ ctx.save();ctx.globalAlpha*=a;ctx.lineCap='round';ctx.lineWidth=14;for(let k=1;k<cols.length;k++){const xA=head-(k-1)*9,xB=head-k*9;ctx.beginPath();ctx.moveTo(xA,yf(xA));ctx.lineTo(xB,yf(xB));ctx.strokeStyle=cols[k];ctx.stroke();}ctx.restore();cap(head+6,yf(head),a);}
+function s7(p,T){header(7,'Export hors du noyau',seg(p,0,.05));
+ ctx.fillStyle='rgba(23,42,79,.6)';ctx.fillRect(0,0,0,0);nucleus();
+ txt('NOYAU',NC.x,230,{size:20,color:MUTE});txt('CYTOPLASME',1250,820,{size:20,color:MUTE});
+ for(const[x,y]of[[330,600],[480,640]]){ctx.save();ctx.globalAlpha=.4*(1-seg(p,.5,.9));intronLoop(x-30,x+30,y,1,0);ctx.restore();}
+ txt('introns : restent et sont dégradés',400,700,{size:16,color:MUTE,fam:BODY,alpha:(1-seg(p,.5,.9))});
+ const head=lerp(470,1400,seg(p,.08,.85));const yf=x=>450+26*Math.sin(x/50-T*2)*clamp(Math.abs(x-NC.x-NC.r)/110);strip(head,yf);
+ callout('pore nucléaire',820,620,NC.x+NC.r-5,NC.y+14,seg(p,.1,.18));
+ const u=seg(p,.15,.75);const P=[[560,360],[678,281],[1000,210],[1250,260]];const seg3=u*3,k=Math.min(2,Math.floor(seg3)),f=seg3-k;
+ const rx=lerp(P[k][0],P[k+1][0],f),ry=lerp(P[k][1],P[k+1][1],f);
+ ell(rx,ry,22,14,COL.rs);ell(rx-30,ry-30,30,20,COL.rl);
+ callout('sous-unités du ribosome (ARNr + protéines)',1150,110,rx-20,ry-30,seg(p,.35,.45));
+ pill('l\'ARNm mature sort, coiffe en premier',1100,720,{alpha:seg(p,.6,.7),color:INK,size:19});
+}
+/* ---------- Scene 8: les trois ARN ---------- */
+function s8(p,T){header(8,'Trois ARN pour fabriquer une protéine',seg(p,0,.05));
+ const a1=seg(p,.03,.15),a2=seg(p,.25,.37),a3=seg(p,.47,.59);
+ txt('ARNm',290,200,{size:30,color:BC.U,alpha:a1});txt('le message',290,236,{size:19,color:MUTE,fam:BODY,alpha:a1});
+ ['AUG','GCU','CUG','UUA'].forEach((c,i)=>{for(let j=0;j<3;j++)cell(130+i*84+j*24,460,c[j],a1,22,32,15);ctx.save();ctx.globalAlpha=a1;ctx.strokeStyle=MUTE;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(120+i*84,490);ctx.lineTo(120+i*84,498);ctx.lineTo(166+i*84,498);ctx.lineTo(166+i*84,490);ctx.stroke();ctx.restore();});
+ cap(100,460,a1);txt('codon = 3 lettres',290,540,{size:18,color:INK,fam:BODY,alpha:a1});
+ txt('lu par paquets de 3',290,690,{size:18,color:MUTE,fam:BODY,alpha:a1});
+ txt('ARNt',800,200,{size:30,color:COL.trna,alpha:a2});txt('l\'adaptateur',800,236,{size:19,color:MUTE,fam:BODY,alpha:a2});
+ trna(800,600,'UAC','M',a2,1.5);
+ callout('acide aminé (ici Met)',1000,330,815,375,seg(p,.32,.4),{color:COL.hyd});
+ callout('anticodon UAC',1000,590,850,580,seg(p,.34,.42),{color:'#ffc2d6'});
+ txt('s\'apparie au codon AUG',800,690,{size:18,color:MUTE,fam:BODY,alpha:a2});
+ txt('ARNr',1310,200,{size:30,color:COL.rl,alpha:a3});txt('la machine (ribosome)',1310,236,{size:19,color:MUTE,fam:BODY,alpha:a3});
+ ribSmall(1310,470,.75,a3);ribLarge(1310,470,.75,a3,1,'fill');ribLarge(1310,470,.75,a3,1,'stroke');
+ txt('grande sous-unité',1310,380,{size:16,fam:BODY,alpha:a3});txt('petite sous-unité',1310,510,{size:16,fam:BODY,color:INK,alpha:a3});
+ txt('ARNr + protéines ; l\'ARNr soude',1310,670,{size:18,color:MUTE,fam:BODY,alpha:a3});txt('les acides aminés entre eux',1310,696,{size:18,color:MUTE,fam:BODY,alpha:a3});
+ pill('Le ribosome lit l\'ARNm ; chaque ARNt apporte le bon acide aminé',800,800,{alpha:seg(p,.72,.82),color:INK,size:20});
+}
+/* ---------- chain helper ---------- */
+function chainPos(anchor,exit,d,dx=-.55,dy=-.8){const L=Math.hypot(exit[0]-anchor[0],exit[1]-anchor[1]);if(d<=L){const t=L?d/L:0;return[lerp(anchor[0],exit[0],t),lerp(anchor[1],exit[1],t)];}const u=d-L;return[exit[0]+u*dx+14*Math.sin(u/26),exit[1]+u*dy];}
+function drawChain(pts,letters,a=1){ctx.save();ctx.globalAlpha*=a;ctx.strokeStyle='rgba(232,238,252,.6)';ctx.lineWidth=3;ctx.beginPath();pts.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));ctx.stroke();ctx.restore();for(let i=pts.length-1;i>=0;i--)bead(pts[i][0],pts[i][1],letters[i],a);}
+/* ---------- Scene 9: traduction ---------- */
+const X0=150,CW=66,YM=640,YTB=625;
+const cX=i=>X0+i*CW+33;
+function mrnaRow(a=1){cap(X0-22,YM,a);for(let i=0;i<CODONS.length;i++)for(let j=0;j<3;j++)cell(X0+i*CW+11+j*22,YM,CODONS[i][j],a,20,28,13);
+ ctx.save();ctx.globalAlpha=a*.5;ctx.strokeStyle=MUTE;ctx.lineWidth=1;for(let i=1;i<CODONS.length;i++){ctx.beginPath();ctx.moveTo(X0+i*CW,YM-18);ctx.lineTo(X0+i*CW,YM+18);ctx.stroke();}ctx.restore();
+ tail(X0+CODONS.length*CW+4,YM,6,a);}
+const anti=c=>c.split('').map(x=>RC[x]).join('');
+function s9(p,T){header(9,'Traduction : ARNm → protéine',seg(p,0,.04));
+ let s,q,r,phase;
+ if(p<.12){phase=0;s=0;q=0;r=0;}else if(p<.88){phase=1;const f=lin(p,.12,.88)*17;s=Math.min(16,Math.floor(f));q=f-s;r=s+seg(q,.6,1);}else{phase=2;s=17;q=lin(p,.88,1);r=17;}
+ const slide=phase===0?seg(p,0,.07):1,ldrop=phase===0?seg(p,.05,.12):1,sep=phase===2?seg(q,.55,1):0;
+ const cx=X0+r*CW+66-(1-slide)*260,cy=620;
+ ribSmall(cx,cy+sep*140,1,slide*(1-sep));mrnaRow();
+ ribLarge(cx,cy-(1-ldrop)*260-sep*200,1,ldrop*(1-sep),1,'fill');
+ for(let i=0;i<=Math.min(r,17);i++)txt(AA3[AA[i]],cX(i),692,{size:15,color:MUTE,fam:MONO,alpha:phase||i===0?1:0});
+ if(phase<2)txt('',0,0);
+ pill('départ',cX(0),735,{color:COL.e1,size:15,alpha:1-seg(p,.1,.2)});pill('STOP',cX(18),735,{color:COL.tail,size:15});
+ if(phase>=1&&phase<2||phase===2&&sep<1){const lab=[['E',r-1],['P',r],['A',r+1]];for(const[l,i]of lab)txt(l,cX(i),445+0*i,{size:18,color:'#a9b6ff',alpha:ldrop*(1-sep)});}
+ const exit=[cx,438-(1-ldrop)*260-sep*200];
+ let letters=[],anchor=[cX(0),YTB-150];
+ if(phase===0){trna(cX(0)-(1-slide)*260,YTB,anti(CODONS[0]),null,slide);letters=['M'];anchor=[cX(0)-(1-slide)*260,YTB-150];}
+ else if(phase===1){const tP=seg(q,.75,1);trna(cX(s)-40*tP,YTB-60*tP,anti(CODONS[s]),null,1-tP);
+  const din=seg(q,0,.4);const showBall=q<.6;trna(cX(s+1),lerp(YTB-260,YTB,din),anti(CODONS[s+1]),showBall?AA[s+1]:null,seg(q,0,.22));
+  const tr=seg(q,.4,.6);anchor=[lerp(cX(s),cX(s+1),tr),YTB-150];
+  if(q<.6){letters=AA.slice(0,s+1).split('').reverse();const pts=letters.map((_,j)=>chainPos(anchor,exit,(j+tr)*26));letters._pts=pts;}
+  else{letters=AA.slice(0,s+2).split('').reverse();}
+  if(tr>0&&tr<1){ctx.save();ctx.globalAlpha=1-Math.abs(tr*2-1);circ(anchor[0],anchor[1],26,null,'#ffffff',3);ctx.restore();}
+ }else{const rf=seg(q,0,.3);trna(cX(17),YTB-60*seg(q,.3,.6),anti(CODONS[17]),null,1-seg(q,.3,.6));
+  ctx.save();ctx.globalAlpha=rf*(1-sep);rr(cX(18)-30,lerp(YTB-300,YTB-140,rf),60,140,14);ctx.fillStyle='#ffd166';ctx.fill();ctx.restore();
+  pill('facteur de libération',cX(18)+60,360,{alpha:rf*(1-seg(q,.5,.6)),color:'#ffd166',size:16});
+  letters=AA.split('').reverse();anchor=[cX(17),YTB-150];}
+ let pts=letters._pts||letters.map((_,j)=>chainPos(anchor,exit,j*26));
+ if(phase===2){const fl=seg(q,.3,.7);pts=pts.map(([x,y])=>[x-120*fl,y-60*fl]);}
+ drawChain(pts,letters);
+ ribLarge(cx,cy-(1-ldrop)*260-sep*200,1,ldrop*(1-sep),1,'stroke');
+ const chainStr=AA.slice(0,phase===0?1:phase===1?s+1+(q>=.6?1:0):18).split('').join('-');
+ txt('Chaîne : '+chainStr,52,150,{size:20,fam:MONO,align:'left',color:INK});
+ pill('codon AUG = départ (Met)',800,800,{alpha:seg(p,.02,.06)*(1-seg(p,.14,.18)),color:COL.e1,size:18});
+ pill('l\'ARNt entre en A → l\'ARNr soude l\'acide aminé → le ribosome avance d\'un codon',800,800,{alpha:seg(p,.18,.22)*(1-seg(p,.5,.54)),color:INK,size:18});
+ pill('codon STOP (UAA) : aucun ARNt ne correspond, la protéine est libérée',800,800,{alpha:seg(p,.88,.92),color:COL.tail,size:18});
+ pill('les 8 premiers acides aminés sont hydrophobes : retiens-le pour l\'étape 11',800,800,{alpha:seg(p,.56,.6)*(1-seg(p,.84,.88)),color:COL.hyd,size:18});
+}
+/* ---------- Scene 10: ribosome libre ---------- */
+const GFP='MSKGEELFTGVVPILVELDGDVNG';
+const FOLD=(()=>{const c=[1180,400],h=[],o=[];GFP.split('').forEach((a,i)=>(cls(a)===COL.hyd?h:o).push(i));const pos=[];h.forEach((i,k)=>{const rad=k?24*Math.sqrt(k)*.95:0,an=k*2.4;pos[i]=[c[0]+rad*Math.cos(an),c[1]+rad*Math.sin(an)];});
+ const R=105;o.forEach((i,k)=>{const an=k/o.length*Math.PI*2;pos[i]=[c[0]+R*Math.cos(an),c[1]+R*Math.sin(an)];});return pos;})();
+function s10(p,T){header(10,'Sur un ribosome libre : protéine soluble',seg(p,0,.05));
+ const cx=450,cy=680;ribSmall(cx,cy,1,1);
+ ctx.save();ctx.beginPath();ctx.rect(60,680,880,40);ctx.clip();const off=(T*30)%66;for(let i=-1;i<15;i++)for(let j=0;j<3;j++)cell(80+i*66+j*22-off,cy+20,'AUGC'[(i*3+j+40)%4],.9,20,28,13);ctx.restore();
+ ribLarge(cx,cy,1,1,1,'fill');trna(cx-33,cy-15,'CAG',null,1);
+ {const c=(T*.9)%1,on=1-seg(p,.45,.52);trna(cx+33,lerp(cy-235,cy-15,seg(c,0,.45)),'GAC','G',on*seg(c,0,.25)*(1-seg(c,.85,1)));trna(cx-99-30*c,cy-15-50*c,'UUC',null,on*(1-seg(c,0,.5)));
+ for(const[l,x]of[['E',cx-99],['P',cx-33],['A',cx+33]])txt(l,x,cy-205,{size:18,color:'#a9b6ff',alpha:on});}
+ const n=Math.round(24*lin(p,.04,.5));const letters=GFP.slice(0,n).split('').reverse();const anchor=[cx-33,cy-165],exit=[cx,cy-182];
+ const fo=seg(p,.52,.82);let pts=letters.map((_,j)=>chainPos(anchor,exit,j*26,.75,-.45));
+ if(fo>0){const fin=GFP.split('').reverse().map((_,j)=>chainPos(anchor,exit,j*26,.75,-.45));pts=fin.map((q,j)=>{const idx=23-j;return[lerp(q[0],FOLD[idx][0],fo),lerp(q[1],FOLD[idx][1],fo)];});}
+ ribLarge(cx,cy,1,1,1,'stroke');drawChain(pts,letters.length===24||fo>0?GFP.split('').reverse():letters,1);
+ const w=seg(p,.82,.92);for(let k=0;k<20;k++){const an=k/20*Math.PI*2+T*.15,rad=160+8*Math.sin(T+k);const x=1180+rad*Math.cos(an),y=400+rad*Math.sin(an);ctx.save();ctx.globalAlpha=w;circ(x,y,6,'#4cc9f0');circ(x-6,y-5,3,'#ffffff');circ(x+6,y-5,3,'#ffffff');ctx.restore();}
+ callout('cœur hydrophobe (fuit l\'eau)',1420,620,1180,410,seg(p,.84,.9),{color:COL.hyd});
+ callout('surface hydrophile',1430,200,1260,330,seg(p,.86,.92),{color:COL.pol});
+ txt('molécules d\'eau',1180,615,{size:16,color:MUTE,fam:BODY,alpha:w});
+ pill('pas de signal d\'adressage → la traduction se termine dans le cytosol',560,800,{alpha:seg(p,.06,.12)*(1-seg(p,.5,.55)),color:INK,size:18});
+ pill('Protéine soluble : elle reste dissoute dans le cytosol',800,800,{alpha:seg(p,.9,.96),color:COL.pol,size:20});
+}
+/* ---------- Scene 11: REG ---------- */
+function membrane(){ctx.fillStyle='rgba(94,194,183,.07)';ctx.fillRect(0,660,W,H-660);ctx.fillStyle='rgba(94,194,183,.1)';ctx.fillRect(0,572,W,80);
+ for(let x=9;x<W;x+=18){if(x>846&&x<954)continue;ctx.strokeStyle='#3e8c86';ctx.lineWidth=2;for(const d of[-3,3]){ctx.beginPath();ctx.moveTo(x+d,575);ctx.lineTo(x+d,606);ctx.moveTo(x+d,614);ctx.lineTo(x+d,645);ctx.stroke();}circ(x,568,7,COL.mem);circ(x,652,7,COL.mem);}
+ rr(856,552,26,116,10);ctx.fillStyle='#9b8cff';ctx.fill();rr(918,552,26,116,10);ctx.fill();}
+function s11(p,T){header(11,'Sur le REG : protéine membranaire',seg(p,0,.05));
+ membrane();txt('CYTOSOL',1480,180,{size:18,color:MUTE});txt('LUMIÈRE DU REG',1440,860,{size:18,color:MUTE});
+ rr(780,538,50,14,6);ctx.fillStyle='#4e8a2e';ctx.fill();
+ callout('membrane du REG (grasse = hydrophobe)',260,520,200,610,seg(p,.02,.08)*(1-seg(p,.3,.35)),{color:COL.mem});
+ callout('translocon (canal)',1180,520,930,560,seg(p,.32,.4)*(1-seg(p,.86,.9)),{color:'#9b8cff'});
+ const mv=seg(p,.3,.5),leave=seg(p,.88,1),ra=1-seg(p,.88,.95),s=.8;
+ const cx=lerp(400,900,mv),cy=lerp(230,400,mv)-leave*300;
+ ribSmall(cx,cy,s,ra,-1);
+ ctx.save();ctx.globalAlpha=ra;ctx.lineCap='round';ctx.lineWidth=12;ctx.strokeStyle=COL.e2;ctx.beginPath();ctx.moveTo(cx-260,cy-12);ctx.lineTo(cx+260,cy-12);ctx.stroke();ctx.restore();
+ ribLarge(cx,cy,s,ra,-1,'fill');ribLarge(cx,cy,s,ra,-1,'stroke');
+ const exit=[cx,cy+144];
+ const n=Math.round(8*lin(p,.03,.18));const sp=lerp(24,13,mv);let dx=lerp(.6,0,mv),dy=lerp(.8,1,mv);const dl=Math.hypot(dx,dy);dx/=dl;dy/=dl;
+ const pos=[];for(let j=0;j<n;j++){const d=(n-j)*sp;pos[j]=[exit[0]+dx*d,exit[1]+dy*d];}
+ const hx=seg(p,.6,.74);
+ for(let j=0;j<8&&hx>0;j++){const F=[990+(j%2?9:-9),574+j*11.5];pos[j]=[lerp(pos[j][0],F[0],hx),lerp(pos[j][1],F[1],hx)];}
+ for(let k=0;k<10;k++){const t=seg(p,.66+k*.022,.7+k*.022);if(t<=0)break;const L=[990-k*7+22*Math.sin(k*1.1),692+k*18];pos[8+k]=[lerp(900,L[0],t),lerp(600,L[1],t)];}
+ if(pos.length){ctx.save();ctx.strokeStyle='rgba(232,238,252,.6)';ctx.lineWidth=3;ctx.beginPath();pos.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));ctx.stroke();ctx.restore();
+  for(let j=pos.length-1;j>=0;j--)bead(pos[j][0],pos[j][1],AA[j],1,j<8?10:11);}
+ const sa=seg(p,.17,.25)*(1-seg(p,.55,.62));if(sa>0&&pos[0]){const fl=1-seg(p,.17,.27),out=seg(p,.55,.62);const tip=pos[0];
+  const A=[lerp(cx+110,1350,fl+out),lerp(cy+80,120,fl+out)],B=[lerp(tip[0]+16,1420,fl+out),lerp(tip[1],140,fl+out)];
+  ctx.save();ctx.globalAlpha=sa;ctx.lineCap='round';ctx.lineWidth=24;ctx.strokeStyle=COL.srp;ctx.beginPath();ctx.moveTo(A[0],A[1]);ctx.lineTo(B[0],B[1]);ctx.stroke();circ(B[0],B[1],20,COL.srp);ctx.restore();
+  pill('SRP : reconnaît le signal',B[0]+150,B[1]+10,{color:COL.srp,alpha:sa*(1-seg(p,.3,.34)),size:16});}
+ callout('peptide signal hydrophobe (M-A-L-L-A-L-I-A)',680,140,pos[3]?pos[3][0]:cx,pos[3]?pos[3][1]:cy+150,seg(p,.1,.16)*(1-seg(p,.24,.28)),{color:COL.hyd});
+ pill('traduction en pause pendant le trajet',cx,cy-110,{alpha:seg(p,.26,.3)*(1-seg(p,.5,.54)),color:INK,size:17});
+ pill('accostage sur le récepteur de la SRP, la traduction reprend',800,120,{alpha:seg(p,.5,.55)*(1-seg(p,.66,.7)),color:COL.srp,size:18});
+ pill('le segment hydrophobe glisse latéralement dans la membrane',800,120,{alpha:seg(p,.68,.72)*(1-seg(p,.86,.9)),color:COL.hyd,size:18});
+ const e=seg(p,.9,.97);
+ callout('segment hydrophobe ancré dans la membrane',1290,470,1000,600,e,{color:COL.hyd});
+ callout('partie hydrophile dans la lumière du REG',1300,770,990,760,e,{color:COL.pol});
+ pill('Protéine membranaire → vésicules → Golgi → membrane de la cellule',650,450,{alpha:e,color:INK,size:18});
+}
+/* ---------- Scene 12: récap ---------- */
+function node(x,y,l1,l2,c,a){if(a<=0)return;ctx.save();ctx.globalAlpha*=a;rr(x-150,y-42,300,84,16);ctx.fillStyle=c;ctx.fill();ctx.restore();txt(l1,x,l2?y-12:y,{size:21,color:DARK,alpha:a});if(l2)txt(l2,x,y+16,{size:15,color:DARK,fam:BODY,weight:500,alpha:a});}
+function s12(p,T){header(12,'Récapitulatif',seg(p,0,.05));
+ ctx.fillStyle='rgba(29,50,96,.55)';rr(40,140,1520,300,24);ctx.fill();txt('NOYAU',80,170,{size:16,color:MUTE,align:'left'});txt('CYTOPLASME',80,480,{size:16,color:MUTE,align:'left'});
+ const a=i=>seg(p,.05+i*.08,.12+i*.08);
+ node(230,290,'ADN','gène : exons + introns',COL.cap,a(0));
+ arrow(385,290,555,290,INK,a(1));txt('transcription',470,260,{size:16,color:MUTE,alpha:a(1)});
+ node(720,290,'pré-ARNm','90 nt',BC.U,a(1));
+ arrow(875,290,1045,290,INK,a(2));txt('coiffe, poly-A,',960,250,{size:15,color:MUTE,alpha:a(2)});txt('épissage',960,268,{size:15,color:MUTE,alpha:a(2)});
+ node(1210,290,'ARNm mature','57 nt = 19 codons',COL.e2,a(2));
+ arrow(1210,335,1210,530,INK,a(3));txt('export (pore)',1290,460,{size:16,color:MUTE,alpha:a(3),align:'left'});
+ node(1210,580,'Traduction','ribosome (ARNr) + ARNt',COL.rl,a(3));
+ arrow(1060,600,760,690,INK,a(4));arrow(1210,625,1210,700,INK,a(5));
+ node(600,745,'Ribosome libre','→ protéine soluble (cytosol)',COL.pol,a(4));
+ node(1210,745,'Ribosome du REG','→ protéine membranaire',COL.hyd,a(5));
+ pill('C\'est la séquence de la protéine (peptide signal) qui choisit le ribosome libre ou le REG',800,860,{alpha:seg(p,.6,.7),color:'rgba(143,163,199,.25)',fg:INK,size:17});
+}
+/* ---------- scenes + captions ---------- */
+const S=[
+{f:s1,d:13,n:'La cellule',t:'La cellule : où tout se passe',
+ x:['Toute l\'information pour fabriquer une protéine est stockée dans l\'ADN, à l\'abri dans le noyau. Mais les protéines sont fabriquées dehors, dans le cytoplasme, par des machines appelées ribosomes.','Il faut donc une copie de travail transportable : l\'ARN messager (ARNm).'],
+ m:['C\'est le « dogme central » de la biologie : ADN → ARN (transcription) → protéine (traduction).','Le REG (réticulum endoplasmique granuleux, aussi appelé « rugueux ») est un réseau de membranes collé au noyau. « Granuleux » parce que des ribosomes y sont accrochés.']},
+{f:s2,d:12,n:'Le gène',t:'Un gène de 90 nucléotides',
+ x:['Notre gène modèle est une suite de 90 nucléotides écrite avec 4 lettres : A, T, G, C.','Il est découpé en exons (morceaux gardés) et introns (morceaux retirés plus tard). 90 nucléotides suffisent pour montrer l\'épissage : 3 exons de 24, 21 et 12 nt, et 2 introns de 18 et 15 nt.'],
+ m:['Un vrai gène humain fait en moyenne ~ 27 000 nucléotides, et les introns en occupent souvent plus de 90 %.','Chaque intron commence par GT et se termine par AG : ce sont les repères de coupure. Le gène commence par ATG, le signal de départ de la protéine.']},
+{f:s3,d:11,n:'Brin complémentaire',t:'Le brin complémentaire',
+ x:['L\'ADN est double : en face de chaque A se trouve un T, en face de chaque G un C. Les paires tiennent par des liaisons hydrogène (2 pour A-T, 3 pour G-C).','Les deux brins sont antiparallèles : l\'un va de 5\' vers 3\', l\'autre de 3\' vers 5\'.'],
+ m:['Ici le brin apparaît d\'un coup. Dans la cellule, il est fabriqué lors de la réplication par l\'ADN polymérase.','5\' et 3\' désignent les deux extrémités d\'un brin, chimiquement différentes. Les enzymes ne savent allonger un brin que du côté 3\'.']},
+{f:s4,d:20,n:'Transcription',t:'Transcription : ADN → ARN',
+ x:['L\'ARN polymérase II ouvre la double hélice sur une petite zone (une « bulle ») et lit le brin matrice.','Elle accroche un à un des nucléotides d\'ARN complémentaires : c\'est la polymérisation, toujours dans le sens 5\'→3\'. L\'ARN obtenu a la même séquence que le brin codant, avec U (uracile) à la place de T.'],
+ m:['La polymérase démarre sur un promoteur, une séquence placée avant le gène (non montrée), et avance d\'environ 20 à 50 nucléotides par seconde.','Derrière elle, l\'ADN se referme intact : il peut être relu des milliers de fois.']},
+{f:s5,d:14,n:'Maturation',t:'Maturation : coiffe et queue poly-A',
+ x:['L\'ARN tout juste copié s\'appelle pré-ARNm. Avant de quitter le noyau, il est protégé à ses deux bouts : une coiffe (m7G) à l\'extrémité 5\' et une queue poly-A (une longue suite de A) à l\'extrémité 3\'.','À partir d\'ici, on passe en vue simplifiée : chaque exon et chaque intron devient un bloc.'],
+ m:['La coiffe sert de « poignée » que le ribosome reconnaîtra pour démarrer. La queue poly-A compte souvent 100 à 250 A et retarde la destruction de l\'ARNm.','Ces modifications se font pendant la transcription, en même temps que l\'épissage.']},
+{f:s6,d:20,n:'Épissage',t:'Épissage : on retire les introns',
+ x:['Le splicéosome, une machine faite d\'ARN et de protéines, repère les bornes GU…AG de chaque intron. Il coupe l\'intron, qui se replie en forme de lasso puis est détruit, et il soude les exons bout à bout.','Ce que tu appelais « exonification » s\'appelle l\'épissage : retirer les introns et raccorder les exons.'],
+ m:['Résultat : un ARNm mature de 57 nucléotides, soit 19 codons (18 acides aminés + 1 codon STOP).','Épissage alternatif : en gardant ou en sautant certains exons, un même gène peut donner plusieurs protéines. C\'est ainsi qu\'environ 20 000 gènes humains produisent bien plus de protéines différentes.']},
+{f:s7,d:12,n:'Export',t:'Export hors du noyau',
+ x:['L\'ARNm mature traverse un pore de l\'enveloppe du noyau, coiffe en premier, et arrive dans le cytoplasme.','Les sous-unités du ribosome, assemblées dans le nucléole à partir d\'ARN ribosomique (ARNr) et de protéines, sortent elles aussi par les pores.'],
+ m:['Contrôle qualité : un ARN mal épissé est retenu dans le noyau et détruit.','Les ARNr sont eux aussi transcrits depuis des gènes, par une autre enzyme (l\'ARN polymérase I), mais ils ne sont jamais traduits.']},
+{f:s8,d:16,n:'Les 3 ARN',t:'Trois ARN pour fabriquer une protéine',
+ x:['ARNm : le message, lu par groupes de 3 lettres appelés codons.','ARNt : l\'adaptateur. D\'un côté un anticodon qui s\'apparie au codon, de l\'autre l\'acide aminé correspondant.','ARNr : le cœur du ribosome. C\'est lui qui soude les acides aminés entre eux.'],
+ m:['L\'ARNr et l\'ARNt sont des ARN « outils » : ils ne sont jamais traduits en protéine.','Le ribosome humain (dit 80S) = une petite sous-unité (40S) + une grande (60S). Il possède 3 places pour les ARNt, appelées E, P et A : c\'est en ce sens que ribosome et ARNt sont « compatibles ».']},
+{f:s9,d:34,n:'Traduction',t:'Traduction : ARNm → protéine',
+ x:['L\'étape dont tu cherchais le nom s\'appelle la traduction.','La petite sous-unité s\'accroche à la coiffe et glisse jusqu\'au codon AUG (départ). La grande sous-unité la rejoint. À chaque cycle, un ARNt entre en A, l\'ARNr transfère la chaîne sur son acide aminé, puis le ribosome avance d\'un codon. Au codon STOP (UAA), un facteur de libération détache la protéine.'],
+ m:['Notre ARNm donne 18 acides aminés : M-A-L-L-A-L-I-A-A-K-D-E-L-E-K-R-W-K.','Les 8 premiers sont hydrophobes (ils fuient l\'eau). Cette particularité décidera de leur destination à l\'étape 11.','Un ribosome humain ajoute environ 5 acides aminés par seconde.']},
+{f:s10,d:16,n:'Ribosome libre',t:'Sur un ribosome libre : protéine soluble',
+ x:['Si le début de la protéine ne contient pas de signal d\'adressage, toute la traduction se fait dans le cytosol, sur un ribosome libre.','La chaîne se replie : les acides aminés hydrophobes (orange) se cachent au centre, les hydrophiles (bleus) restent en surface au contact de l\'eau. La protéine est soluble.'],
+ m:['Chaîne montrée : les 24 premiers acides aminés de la GFP, une protéine soluble.','Exemples de protéines solubles fabriquées ainsi : enzymes du métabolisme, actine du squelette de la cellule, hémoglobine.']},
+{f:s11,d:26,n:'Ribosome du REG',t:'Sur le REG : protéine membranaire',
+ x:['Notre protéine commence par un segment hydrophobe : un peptide signal. Dès qu\'il sort du ribosome, la SRP (particule de reconnaissance du signal) l\'attrape, met la traduction en pause et conduit le ribosome jusqu\'à la membrane du REG, sur un canal appelé translocon.','La traduction reprend et la chaîne traverse la membrane. Le segment hydrophobe reste coincé dans la membrane, elle-même grasse donc hydrophobe : on obtient une protéine membranaire.'],
+ m:['Variante : si le peptide signal est découpé et qu\'il n\'y a pas d\'autre segment hydrophobe, toute la protéine arrive dans la lumière du REG puis est sécrétée hors de la cellule (insuline, anticorps).','Les ribosomes du REG sont les mêmes que les ribosomes libres : c\'est la séquence de la protéine qui décide où ils vont. En vrai, un peptide signal fait ~ 15 à 30 acides aminés.']},
+{f:s12,d:14,n:'Récap',t:'Récapitulatif',
+ x:['ADN → transcription → pré-ARNm → maturation (coiffe, poly-A, épissage) → ARNm mature → export → traduction.','Selon sa séquence de départ, la protéine est terminée sur un ribosome libre (protéine soluble) ou sur le REG (protéine membranaire ou sécrétée).'],
+ m:['Retiens les deux verbes : transcrire (même langue, ADN → ARN) et traduire (changer de langue, nucléotides → acides aminés).']}
+];
+const START=[];let TOT=0;S.forEach(s=>{START.push(TOT);TOT+=s.d;});
+let gt=0,T=0,playing=!matchMedia('(prefers-reduced-motion: reduce)').matches,speed=1,cur=-1,last=performance.now();
+if(!playing)gt=S[0].d-.01;
+const $=id=>document.getElementById(id);
+const chap=$('chapters');S.forEach((s,i)=>{const b=document.createElement('button');b.innerHTML=`<span>${i+1}</span>${s.n}`;b.onclick=()=>{gt=START[i];draw();};chap.appendChild(b);});
+function sceneAt(g){let i=S.length-1;for(let k=0;k<S.length;k++)if(g<START[k]+S[k].d){i=k;break;}return i;}
+function setCaption(i){if(i===cur)return;cur=i;const s=S[i];$('kick').textContent=`Étape ${i+1} sur ${S.length}`;$('ctitle').textContent=s.t;
+ $('ctext').innerHTML=s.x.map(t=>`<p>${t}</p>`).join('');$('cmore').innerHTML=s.m.map(t=>`<p>${t}</p>`).join('');
+ [...chap.children].forEach((b,k)=>b.setAttribute('aria-current',k===i?'true':'false'));}
+const fmt=s=>`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
+function resize(){const r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1;cv.width=Math.round(r.width*d);cv.height=Math.round(r.height*d);draw();}
+function draw(){const i=sceneAt(gt),p=clamp((gt-START[i])/S[i].d);ctx.setTransform(cv.width/W,0,0,cv.height/H,0,0);bg();try{S[i].f(p,T);}catch(e){console.error(e);}setCaption(i);
+ $('scrub').value=Math.round(gt/TOT*1000);$('time').textContent=`${fmt(gt)} / ${fmt(TOT)}`;$('play').textContent=playing?'Pause':(gt>=TOT-.05?'Rejouer':'Lecture');}
+function loop(now){const dt=Math.min(.1,(now-last)/1000);last=now;if(playing){gt+=dt*speed;T+=dt*speed;if(gt>=TOT){gt=TOT-.001;playing=false;}}draw();requestAnimationFrame(loop);}
+$('play').onclick=()=>{if(gt>=TOT-.05)gt=0;playing=!playing;draw();};
+$('prev').onclick=()=>{const i=sceneAt(gt);gt=(gt-START[i]>1.5)?START[i]:START[Math.max(0,i-1)];draw();};
+$('next').onclick=()=>{const i=sceneAt(gt);gt=START[Math.min(S.length-1,i+1)];draw();};
+$('scrub').oninput=e=>{gt=Math.min(TOT-.001,e.target.value/1000*TOT);draw();};
+$('speed').onchange=e=>{speed=+e.target.value;};
+document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;if(e.code==='Space'){e.preventDefault();$('play').click();}else if(e.key==='ArrowRight')$('next').click();else if(e.key==='ArrowLeft')$('prev').click();});
+new ResizeObserver(resize).observe(cv);
+if(document.fonts)document.fonts.ready.then(draw);
+resize();requestAnimationFrame(loop);
+</script>
+
+</body></html>

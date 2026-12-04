@@ -1,0 +1,656 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Salle de la Perspective</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Concept : une nef de musée plein écran, interface en filigrane, panneau cartel latéral.
+   Palette : encre de nuit, ardoise, ocre, ivoire, or. Type : Cormorant (titres) + Inter (texte). */
+:root{
+  --bg:#12151a; --panel:#1b2027ee; --ink:#efe8da; --mute:#a7a79f; --gold:#c9a15a; --ochre:#a9783a;
+  --line:#ffffff24; --slate:#2b3239;
+  --display:"Cormorant Garamond",Georgia,serif; --body:Inter,system-ui,sans-serif;
+  color-scheme:dark;
+}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 var(--body);overflow:hidden}
+#stage{position:relative;height:100%;width:100%;touch-action:none}
+canvas#gl{display:block;width:100%;height:100%;cursor:grab}
+canvas#gl.drag{cursor:grabbing}
+.ui{position:absolute;left:0;right:0;pointer-events:none;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.ui > *{pointer-events:auto}
+#top{top:0;padding-block:14px;display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+h1{margin:0;font:italic 600 26px/1.05 var(--display);letter-spacing:.01em;text-shadow:0 1px 12px #000a}
+.sub{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--mute);margin-top:4px;text-shadow:0 1px 8px #000}
+.tools{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+button,.btn{font:500 12px/1 var(--body);color:var(--ink);background:#12151acc;border:1px solid var(--line);border-radius:6px;padding:9px 12px;cursor:pointer;backdrop-filter:blur(6px)}
+button:hover,.btn:hover{border-color:var(--gold)}
+button[aria-pressed="true"]{background:var(--gold);color:#17120a;border-color:var(--gold)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+#stops{bottom:0;padding-block:12px calc(12px + env(safe-area-inset-bottom,0px));display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
+#stops::-webkit-scrollbar{display:none}
+#stops button{white-space:nowrap;flex:0 0 auto;padding:10px 14px}
+#stops button[aria-current="true"]{border-color:var(--gold);color:var(--gold)}
+#sheet{top:70px;bottom:72px;left:auto;right:0;width:min(380px,100%);padding-left:0;padding-right:max(16px,env(safe-area-inset-right,0px));pointer-events:none;display:flex;align-items:flex-start}
+#sheet .card{pointer-events:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px 18px 16px;max-height:100%;overflow:auto;backdrop-filter:blur(10px);min-width:0;width:100%;box-sizing:border-box}
+#sheet[hidden]{display:none}
+.card .art{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--gold)}
+.card h2{margin:4px 0 2px;font:600 25px/1.1 var(--display);text-wrap:balance}
+.card .meta{color:var(--mute);font-size:12.5px;margin-bottom:12px}
+.card h3{margin:14px 0 4px;font:600 11px/1 var(--body);letter-spacing:.12em;text-transform:uppercase;color:var(--mute)}
+.card p{margin:0;max-width:62ch}
+.card .row{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.card .hot{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
+.close{position:absolute;right:10px;top:8px;background:none;border:0;font-size:20px;padding:6px 8px;color:var(--mute)}
+.note{font-size:11.5px;color:var(--mute);margin-top:12px}
+#pad{display:none;right:0;bottom:64px;padding-bottom:env(safe-area-inset-bottom,0px);justify-content:flex-end;pointer-events:none}
+#pad .grid{display:grid;grid-template-columns:repeat(3,46px);grid-template-rows:repeat(2,46px);gap:6px;pointer-events:auto}
+#pad button{padding:0;font-size:18px;height:46px}
+@media (pointer:coarse){#pad{display:flex}}
+@media (max-width:720px){
+  h1{font-size:22px}
+  #sheet{top:auto;bottom:62px;width:100%;max-height:48%;padding-left:max(16px,env(safe-area-inset-left,0px))}
+  #sheet .card{max-height:100%}
+  #pad{bottom:calc(62px + 0px)}
+}
+#hint{position:absolute;left:50%;transform:translateX(-50%);bottom:74px;font-size:12px;color:var(--mute);background:#12151acc;border:1px solid var(--line);border-radius:20px;padding:6px 14px;pointer-events:none;white-space:nowrap;transition:opacity .6s}
+#fail{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:24px}
+</style>
+
+</head><body>
+<div id="stage">
+  <canvas id="gl" aria-label="Salle d'exposition en 3D"></canvas>
+  <div id="fail">Ton navigateur ne peut pas afficher la 3D (WebGL indisponible). Essaie avec Chrome, Safari ou Firefox à jour.</div>
+
+  <div class="ui" id="top">
+    <div>
+      <h1>Salle de la perspective</h1>
+      <div class="sub">Renaissance · cinq œuvres · visite libre</div>
+    </div>
+    <div class="tools">
+      <button id="bGuides" aria-pressed="false" title="Ligne d'horizon, lignes de fuite, points de fuite">Lignes de fuite</button>
+      <button id="bSpots" aria-pressed="true" title="Points cliquables sur les tableaux">Repères</button>
+      <button id="bFlip" title="Inverse le sens de lecture de La Cène au plafond">Retourner la Cène</button>
+      <button id="bImport" title="Charge les images des tableaux depuis ton appareil">Importer les images</button>
+    </div>
+  </div>
+
+  <div class="ui" id="sheet" hidden><div class="card" id="card"></div></div>
+
+  <div class="ui" id="pad"><div class="grid">
+    <span></span><button data-m="f" aria-label="Avancer">▲</button><span></span>
+    <button data-m="l" aria-label="Pas à gauche">◀</button><button data-m="b" aria-label="Reculer">▼</button><button data-m="r" aria-label="Pas à droite">▶</button>
+  </div></div>
+
+  <div id="hint">Glisse pour regarder (aussi vers le haut) · ZQSD / flèches pour marcher</div>
+  <div class="ui" id="stops" role="toolbar" aria-label="Parcours de la visite"></div>
+</div>
+<input type="file" id="fAll" accept="image/*" multiple hidden>
+<input type="file" id="fOne" accept="image/*" hidden>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+/* ==== IMAGES DES TABLEAUX : colle ici les liens (https://...) des 5 images, entre les guillemets ==== */
+var IMAGE_URLS={
+  arnolfini:"https://static.wixstatic.com/media/e9599c_92d83dffbba54d2d94cf88cb4d973c38~mv2.jpg",
+  antonello:"https://static.wixstatic.com/media/e9599c_9dbe40fa8418474fa4a2b8486149e086~mv2.jpg",
+  cene:"https://static.wixstatic.com/media/e9599c_69ab791d50174733938951cf8df77bd8~mv2.jpg",
+  athenes:"https://static.wixstatic.com/media/e9599c_c97ef073511e4780b89f205f63fa50f3~mv2.jpg",
+  tintoret:"https://static.wixstatic.com/media/e9599c_f8f05becb6df4e298083e70fe6340795~mv2.jpg"
+};
+(function(){
+"use strict";
+var $=function(s){return document.querySelector(s)};
+var stage=$('#stage'), cv=$('#gl');
+var renderer;
+try{ renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true}); }catch(e){ $('#fail').style.display='flex'; return; }
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));
+renderer.outputEncoding=THREE.sRGBEncoding;renderer.debug.checkShaderErrors=true;
+function showErr(m){var f=$('#fail');f.style.display='flex';f.style.zIndex=5;f.style.pointerEvents='none';f.textContent=m;}
+window.addEventListener('error',function(e){showErr('Erreur : '+(e.message||e));});
+cv.addEventListener('webglcontextlost',function(e){e.preventDefault();showErr('Le GPU a perdu le contexte 3D. Recharge la page.');});
+var scene=new THREE.Scene();
+scene.background=new THREE.Color(0x0d1014);
+scene.fog=new THREE.Fog(0x0d1014,22,46);
+var camera=new THREE.PerspectiveCamera(62,1,0.05,80);
+camera.rotation.order='YXZ';
+var maxAniso=renderer.capabilities.getMaxAnisotropy();
+
+/* ---------- données ---------- */
+var PI=Math.PI;
+var P=[
+ {id:'arnolfini',short:'Van Eyck',artist:'Jan VAN EYCK',years:'vers 1390-1441',title:'Les Époux Arnolfini',date:'1434',support:'Huile sur panneau de chêne',dim:'82,2 × 60 cm',
+  w:0.60,h:0.822,pos:[-8.28,1.55,9],rotY:PI/2,small:true,fr:0.09,gold:true,vp:[0.5,0.47],tone:[0x5a4a3a,0x3a2c20],ceil:true,
+  why:"Abside gauche, à l’entrée. C’est le plus petit format de la salle, fait pour être regardé de près, comme un joyau. La perspective y est encore intuitive : le parcours commence ici.",
+  persp:"Les lignes du plafond, du lit et du sol se rejoignent à peu près, sans point de fuite unique : Van Eyck observe plus qu’il ne calcule. Le miroir convexe reflète toute la pièce et deux visiteurs, comme une seconde fenêtre.",
+  hs:[[.5,.40,'Le miroir convexe','Il reflète la pièce vue de dos et deux personnages qui entrent. Le spectateur est ainsi placé dans le tableau.'],
+      [.10,.38,'La fenêtre','La lumière vient de la gauche et modèle chaque volume avec des ombres douces.'],
+      [.5,.90,'Le plancher','Les lames fuient vers le fond, mais sans point de fuite exact : perspective intuitive.']]},
+ {id:'antonello',short:'Antonello',artist:'Antonello DA MESSINA',years:'vers 1430-1479',title:'Saint Sébastien',date:'1476 (ou vers 1478)',support:'Huile sur panneau transposée sur toile',dim:'171 × 85,5 cm',
+  w:0.855,h:1.71,pos:[8.28,1.5,9],rotY:-PI/2,small:true,fr:0.09,gold:true,vp:[0.5,0.80],tone:[0x8fb0cf,0x7a6a58],ceil:false,
+  why:"Abside droite, face à Van Eyck. Presque à taille humaine et vertical, il fait le pont entre la minutie flamande et la perspective à l’italienne.",
+  persp:"Point de vue très bas : on lève les yeux vers le saint, qui devient monumental. Le damier de la place fuit vers le fond, avec de minuscules figures. Le ciel clair découpe le corps.",
+  hs:[[.5,.45,'Le corps en raccourci','Vu d’en bas, le corps semble s’élever. Le raccourci donne de la hauteur et de la présence.'],
+      [.5,.90,'Le damier de la place','Les dalles fuient vers l’horizon, placé très bas dans le tableau.'],
+      [.74,.09,'Le ciel','Un grand ciel clair, où l’air et la distance se perçoivent : perspective aérienne.']]},
+ {id:'cene',short:'Léonard',artist:'Leonardo DA VINCI',years:'1452-1519',title:'La Cène',date:'1495-1498',support:'Fresque a tempera',dim:'460 × 880 cm',
+  w:8.8,h:4.6,pos:[0,10,-2],rotY:0,ceiling:true,small:false,fr:0.04,gold:false,vp:[0.5,0.40],tone:[0x6d5f4b,0x3b3228],ceil:true,
+  why:"Au plafond, au centre de la nef, à sa taille réelle (4,60 × 8,80 m). Le plus large format de la salle devient un ciel de perspective : on le voit en levant les yeux, et son reflet apparaît dans le sol miroir.",
+  persp:"Toutes les lignes (caissons du plafond, tapisseries, table) convergent vers la tempe droite du Christ. La tradition parle d’un clou et de ficelles. Les fenêtres du fond ouvrent sur un paysage bleuté : perspective aérienne.",
+  hs:[[.5,.40,'Le point de fuite','Il se situe à hauteur de la tempe du Christ : tout l’espace converge vers lui.'],
+      [.5,.24,'Les fenêtres','Elles ouvrent sur un paysage qui s’estompe dans le bleu : c’est la perspective aérienne.'],
+      [.2,.52,'Les groupes d’apôtres','Réunis par trois, ils réagissent à l’annonce : « l’un de vous me trahira ».']]},
+ {id:'athenes',short:'Raphaël',artist:'RAPHAËL',years:'1483-1520',title:"L’École d’Athènes",date:'1509-1510',support:'Fresque',dim:'814 × 577 cm',
+  w:8.14,h:5.77,pos:[0,3.7,-12.97],rotY:0,small:false,fr:0.04,gold:false,vp:[0.5,0.53],tone:[0xc9b79a,0x7d6a52],ceil:true,
+  why:"Mur du fond, au centre : le point d’orgue. Le damier du sol de la salle converge vers son point de fuite, qui se confond avec celui de la salle.",
+  persp:"Le point de fuite se trouve entre Platon, qui montre le ciel, et Aristote, qui tend la main vers la terre. Voûtes à caissons et dalles creusent la profondeur à l’infini.",
+  hs:[[.5,.53,'Platon et Aristote','Le point de fuite passe entre eux : le regard est conduit vers les deux philosophes.'],
+      [.5,.14,'Les voûtes à caissons','Les arcs successifs rétrécissent vers le fond et creusent l’espace.'],
+      [.5,.92,'Le dallage','Les dalles fuient vers le centre, comme le damier de notre salle.']]},
+ {id:'tintoret',short:'Tintoret',artist:'Le TINTORET',years:'1518-1594',title:'La Découverte du corps de saint Marc',date:'1562-1566',support:'Huile sur toile',dim:'405 × 405 cm',
+  w:4.05,h:4.05,pos:[5.9,3.0,-6],rotY:-PI/2,small:false,fr:0.16,gold:true,vp:[0.5,0.48],tone:[0x3a3a46,0x16161c],ceil:true,
+  why:"Mur droit, face à la Cène. Un carré monumental : le calme et l’ordre d’un côté, le vertige de l’autre.",
+  persp:"Dallage et arcades plongent très vite vers un point de fuite lointain et lumineux, comme un tunnel. Les corps sont en raccourcis spectaculaires, sous une lumière théâtrale.",
+  hs:[[.5,.48,'Le point de fuite lointain','La galerie s’enfonce en un éclair vers une zone de lumière.'],
+      [.42,.84,'Les corps en raccourci','Au premier plan, les corps sont vus sous des angles audacieux.'],
+      [.64,.30,'La lumière','Un éclairage dramatique qui accentue le relief et le mouvement.']]}
+];
+var byId={}; P.forEach(function(p){byId[p.id]=p; p.curW=p.w; p.curH=p.h;});
+
+/* ---------- matériaux & salle ---------- */
+var H=10, R=2.4, AH=4.2, apseFloors=[];
+function mat(c,r){return new THREE.MeshStandardMaterial({color:c,roughness:r==null?0.95:r,metalness:0});}
+var wallM=mat(0x5a6671), ocreM=mat(0xb4833f,0.9), darkM=mat(0x1f242a);
+ocreM.side=THREE.DoubleSide;
+function box(x,y,z,sx,sy,sz,m){var b=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),m);b.position.set(x,y,z);scene.add(b);return b;}
+
+/* ---------- matières médiévales ---------- */
+var stoneBase=(function(){
+  var c=mkCanvas(512,512),g=c.getContext('2d'),r,b,row=128,bw=256;
+  g.fillStyle='#8f8672';g.fillRect(0,0,512,512);
+  for(r=0;r<4;r++){var off=(r%2)*128;
+    for(b=-1;b<3;b++){var l=52+Math.floor(Math.random()*16),w=Math.floor(l*0.3);
+      g.fillStyle='hsl(36,'+(16+Math.floor(Math.random()*8))+'%,'+(l+12)+'%)';
+      g.fillRect(off+b*bw+4,r*row+4,bw-8,row-8);
+    }}
+  for(var i=0;i<2600;i++){g.fillStyle='rgba('+(Math.random()<.5?'0,0,0':'255,255,255')+','+(Math.random()*.07)+')';g.fillRect(Math.random()*512,Math.random()*512,2+Math.random()*5,1+Math.random()*3);}
+  var t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=maxAniso;return t;
+})();
+function stoneMat(rx,ry,tint){var t=stoneBase.clone();t.needsUpdate=true;t.repeat.set(rx,ry);return new THREE.MeshStandardMaterial({map:t,color:tint||0xbfb7a8,roughness:.95});}
+var woodBase=(function(){
+  var c=mkCanvas(256,256),g=c.getContext('2d'),i;
+  g.fillStyle='#3a2616';g.fillRect(0,0,256,256);
+  for(i=0;i<4;i++){g.fillStyle='hsl(26,'+(32+i*3)+'%,'+(17+i*2)+'%)';g.fillRect(i*64+2,0,60,256);}
+  for(i=0;i<260;i++){g.strokeStyle='rgba(0,0,0,'+(Math.random()*.18)+')';g.lineWidth=1;var x=Math.random()*256;g.beginPath();g.moveTo(x,0);g.lineTo(x+Math.random()*6-3,256);g.stroke();}
+  var t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=maxAniso;return t;
+})();
+function woodMat(rx,ry){var t=woodBase.clone();t.needsUpdate=true;t.repeat.set(rx,ry);return new THREE.MeshStandardMaterial({map:t,roughness:.75});}
+
+var cofferMat=(function(){
+  var c=mkCanvas(256,256),g=c.getContext('2d');
+  g.fillStyle='#d9ceb4';g.fillRect(0,0,256,256);
+  g.fillStyle='#a8996f';g.fillRect(14,14,228,228);g.fillStyle='#c4b588';g.fillRect(24,24,208,208);
+  g.fillStyle='#1d3a4a';g.fillRect(36,36,184,184);
+  g.strokeStyle='rgba(0,0,0,.5)';g.lineWidth=8;g.strokeRect(36,36,184,184);
+  g.save();g.translate(128,128);
+  for(var k=0;k<12;k++){g.rotate(Math.PI/6);g.fillStyle=k%2?'#d9b45a':'#b88a2e';g.beginPath();g.ellipse(0,-46,12,32,0,0,7);g.fill();}
+  g.fillStyle='#e8c872';g.beginPath();g.arc(0,0,17,0,7);g.fill();g.restore();
+  var t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(6,13);t.anisotropy=maxAniso;
+  return new THREE.MeshStandardMaterial({map:t,roughness:.7});
+})();
+// sol miroir noir (réflexion planaire)
+var mirrorRT=new THREE.WebGLRenderTarget(1024,768,{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter});
+mirrorRT.texture.encoding=THREE.sRGBEncoding;
+var texMat=new THREE.Matrix4(), vcam=new THREE.PerspectiveCamera(), floorMesh;
+(function(){
+  var c=document.createElement('canvas');c.width=c.height=256;var g=c.getContext('2d');
+  g.fillStyle='#060608';g.fillRect(0,0,256,256);
+  for(var q=0;q<40;q++){g.strokeStyle='rgba(255,255,255,'+(Math.random()*.05)+')';g.lineWidth=1;g.beginPath();var x0=Math.random()*256,y0=Math.random()*256;g.moveTo(x0,y0);g.lineTo(x0+Math.random()*90-45,y0+Math.random()*90-45);g.stroke();}
+  g.strokeStyle='#6b5a33';g.lineWidth=4;g.strokeRect(0,0,256,256);g.strokeStyle='#2a2415';g.lineWidth=2;g.beginPath();g.moveTo(128,0);g.lineTo(128,256);g.moveTo(0,128);g.lineTo(256,128);g.stroke();
+  var t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=maxAniso;
+  var m=new THREE.ShaderMaterial({
+    uniforms:{tMirror:{value:mirrorRT.texture},tFloor:{value:t},textureMatrix:{value:texMat},rep:{value:new THREE.Vector2(6,13)}},
+    vertexShader:'uniform mat4 textureMatrix;uniform vec2 rep;varying vec4 vM;varying vec2 vU;void main(){vU=uv*rep;vM=textureMatrix*modelMatrix*vec4(position,1.0);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+    fragmentShader:'uniform sampler2D tMirror;uniform sampler2D tFloor;varying vec4 vM;varying vec2 vU;void main(){vec3 b=texture2D(tFloor,vU).rgb;vec3 r=texture2DProj(tMirror,vM).rgb;gl_FragColor=vec4(mix(b,r,0.82),1.0);}'
+  });
+  floorMesh=new THREE.Mesh(new THREE.PlaneGeometry(12,26),m);floorMesh.rotation.x=-PI/2;scene.add(floorMesh);
+})();
+function updateMirror(){
+  var p=camera.position,f=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion),u=new THREE.Vector3(0,1,0).applyQuaternion(camera.quaternion);
+  vcam.position.set(p.x,-p.y,p.z);vcam.up.set(u.x,-u.y,u.z);vcam.lookAt(p.x+f.x,-p.y-f.y,p.z+f.z);
+  vcam.projectionMatrix.copy(camera.projectionMatrix);vcam.updateMatrixWorld();vcam.matrixWorldInverse.copy(vcam.matrixWorld).invert();
+  texMat.set(0.5,0,0,0.5, 0,0.5,0,0.5, 0,0,0.5,0.5, 0,0,0,1);texMat.multiply(vcam.projectionMatrix);texMat.multiply(vcam.matrixWorldInverse);
+  floorMesh.visible=false;apseFloors.forEach(function(o){o.visible=false;});
+  renderer.setRenderTarget(mirrorRT);renderer.render(scene,vcam);renderer.setRenderTarget(null);
+  floorMesh.visible=true;apseFloors.forEach(function(o){o.visible=true;});
+}
+// plafond + bandeau lumineux
+var ceil=new THREE.Mesh(new THREE.PlaneGeometry(12,26),cofferMat);ceil.rotation.x=PI/2;ceil.position.y=H;scene.add(ceil);
+// murs : fond, entrée, côtés avec ouverture des absides
+box(0,H/2,-13.15,12.6,H,0.3,stoneMat(6.3,H/2));
+box(0,H/2,13.15,12.6,H,0.3,stoneMat(6.3,H/2));
+[-1,1].forEach(function(s){
+  var x=s*6.15;
+  box(x,H/2,(-13+6.6)/2,0.3,H,19.6,stoneMat(9.8,H/2));
+  box(x,(AH+H)/2,9,0.3,H-AH,4.8,stoneMat(2.4,(H-AH)/2));
+  box(x,H/2,12.2,0.3,H,1.6,stoneMat(0.8,H/2));
+  // abside
+  var cyl=new THREE.Mesh(new THREE.CylinderGeometry(R,R,AH,48,1,true,s<0?PI:0,PI),ocreM);
+  cyl.position.set(s*6,AH/2,9);scene.add(cyl);
+  var fl=new THREE.Mesh(new THREE.CircleGeometry(R,48,s<0?PI/2:-PI/2,PI),new THREE.MeshStandardMaterial({color:0x3b2a1c,roughness:.6,side:THREE.DoubleSide}));
+  fl.rotation.x=-PI/2;fl.position.set(s*6,0.01,9);scene.add(fl);apseFloors.push(fl);
+  var cl=new THREE.Mesh(new THREE.CircleGeometry(R,48,s<0?PI/2:-PI/2,PI),new THREE.MeshStandardMaterial({color:0x2a2118,side:THREE.DoubleSide}));
+  cl.rotation.x=-PI/2;cl.position.set(s*6,AH,9);scene.add(cl);
+});
+// plinthes
+[-1,1].forEach(function(s){ box(s*6-s*0.02,0.09,-3.2,0.06,0.18,19.6,darkM); });
+box(0,0.09,-12.97,12,0.18,0.06,darkM);
+
+
+/* ---------- décor Renaissance ---------- */
+var flames=[];
+var flameT=(function(){var c=mkCanvas(64,96),g=c.getContext('2d');var gr=g.createRadialGradient(32,62,2,32,56,34);
+  gr.addColorStop(0,'rgba(255,246,205,1)');gr.addColorStop(.25,'rgba(255,190,70,.9)');gr.addColorStop(.6,'rgba(255,110,20,.35)');gr.addColorStop(1,'rgba(255,80,0,0)');
+  g.fillStyle=gr;g.fillRect(0,0,64,96);return new THREE.CanvasTexture(c);})();
+function addFlame(x,y,z,w,h,lightI){
+  var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:flameT,blending:THREE.AdditiveBlending,transparent:true,depthWrite:false,fog:false}));
+  sp.position.set(x,y,z);sp.scale.set(w,h,1);scene.add(sp);
+  var f={sp:sp,w:w,h:h,ph:Math.random()*6.28,light:null,li:lightI||0};
+  
+  flames.push(f);return f;
+}
+var bronzeM=new THREE.MeshStandardMaterial({color:0xa8802f,roughness:.35,metalness:.75});
+var goldM=new THREE.MeshStandardMaterial({color:0xc9a15a,roughness:.35,metalness:.7});
+var plasterM=new THREE.MeshStandardMaterial({color:0xd8cfb9,roughness:.8});
+var candleM=new THREE.MeshStandardMaterial({color:0xefe4c6,roughness:.8});
+var marbleM=new THREE.MeshStandardMaterial({color:0xece6d8,roughness:.3});
+var fluteM=(function(){var c=mkCanvas(256,64),g=c.getContext('2d'),i;g.fillStyle='#ddd5c2';g.fillRect(0,0,256,64);
+  for(i=0;i<16;i++){var x=i*16,gr=g.createLinearGradient(x,0,x+16,0);gr.addColorStop(0,'rgba(0,0,0,.30)');gr.addColorStop(.4,'rgba(255,255,255,.12)');gr.addColorStop(1,'rgba(0,0,0,.05)');g.fillStyle=gr;g.fillRect(x,0,16,64);}
+  var t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.anisotropy=maxAniso;return new THREE.MeshStandardMaterial({map:t,roughness:.55});})();
+var Hc=H-1.0;
+function sconce(s,z,li){
+  var fx=s*5.44,y=2.7;
+  var plate=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.1,0.03,16),bronzeM);plate.rotation.z=PI/2;plate.position.set(fx,y,z);scene.add(plate);
+  var arm=new THREE.Mesh(new THREE.CylinderGeometry(0.02,0.02,0.3,8),bronzeM);arm.rotation.z=PI/2;arm.position.set(fx-s*0.15,y,z);scene.add(arm);
+  var cup=new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.04,0.08,12),bronzeM);cup.position.set(fx-s*0.3,y+0.04,z);scene.add(cup);
+  var cd=new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,0.28,8),candleM);cd.position.set(fx-s*0.3,y+0.22,z);scene.add(cd);
+  addFlame(fx-s*0.3,y+0.5,z,0.16,0.26,li);
+}
+[-1,1].forEach(function(s){
+  var zs=[5.8,12.2,-1.2,-10.2];if(s<0)zs.push(-4.8);
+  zs.forEach(function(z){
+    var x=s*5.72;
+    var pl=new THREE.Mesh(new THREE.BoxGeometry(0.8,0.25,0.8),plasterM);pl.position.set(x,0.125,z);scene.add(pl);
+    var tb=new THREE.Mesh(new THREE.TorusGeometry(0.3,0.07,8,18),plasterM);tb.rotation.x=PI/2;tb.position.set(x,0.32,z);scene.add(tb);
+    var sh=new THREE.Mesh(new THREE.CylinderGeometry(0.25,0.28,Hc-0.85,24,1),fluteM);sh.position.set(x,0.4+(Hc-0.85)/2,z);scene.add(sh);
+    var nk=new THREE.Mesh(new THREE.TorusGeometry(0.26,0.03,8,20),goldM);nk.rotation.x=PI/2;nk.position.set(x,Hc-0.45,z);scene.add(nk);
+    var ec=new THREE.Mesh(new THREE.CylinderGeometry(0.46,0.26,0.3,24),plasterM);ec.position.set(x,Hc-0.3,z);scene.add(ec);
+    var rg=new THREE.Mesh(new THREE.TorusGeometry(0.44,0.025,6,24),goldM);rg.rotation.x=PI/2;rg.position.set(x,Hc-0.36,z);scene.add(rg);
+    var ab=new THREE.Mesh(new THREE.BoxGeometry(0.95,0.12,0.95),plasterM);ab.position.set(x,Hc-0.09,z);scene.add(ab);
+  });
+  [5.8,-1.2,-10.2].forEach(function(z){sconce(s,z,z===5.8?0:0.9);});
+  // arc en plein cintre (Bramante) autour de l'abside
+  var outer=new THREE.Shape();outer.moveTo(-2.8,-0.3);outer.lineTo(2.8,-0.3);outer.lineTo(2.8,4.6);outer.lineTo(-2.8,4.6);outer.lineTo(-2.8,-0.3);
+  var hole=new THREE.Path();hole.moveTo(-2.4,0);hole.lineTo(-2.4,1.8);hole.absarc(0,1.8,2.4,PI,0,true);hole.lineTo(2.4,0);hole.lineTo(-2.4,0);
+  outer.holes.push(hole);
+  var arch=new THREE.Mesh(new THREE.ExtrudeGeometry(outer,{depth:0.3,bevelEnabled:false}),stoneMat(0.5,0.5,0xe6dec9));
+  arch.rotation.y=s<0?-PI/2:PI/2;arch.position.set(s*5.7,0,9);scene.add(arch);
+  // soubassement de marbre vert, filet doré
+  box(s*5.95,0.375,-3.2,0.1,0.75,19.6,new THREE.MeshStandardMaterial({color:0x2f4a3f,roughness:.4}));
+  box(s*5.93,0.77,-3.2,0.14,0.04,19.6,goldM);
+  // entablement
+  box(s*5.75,H-0.5,0,0.5,1.0,26,plasterM);
+  box(s*5.5,H-0.95,0,0.06,0.1,26,goldM);
+  box(s*5.55,H-0.08,0,0.5,0.16,26,plasterM);
+  var fr=new THREE.Mesh(new THREE.PlaneGeometry(26,0.5),friezeMat());fr.rotation.y=s<0?PI/2:-PI/2;fr.position.set(s*5.495,H-0.5,0);scene.add(fr);
+});
+box(0,H-0.5,-12.75,12,1.0,0.5,plasterM);box(0,H-0.5,12.75,12,1.0,0.5,plasterM);
+function friezeMat(){
+  var c=mkCanvas(1040,80),g=c.getContext('2d');g.fillStyle='#1c2a33';g.fillRect(0,0,1040,80);
+  g.fillStyle='#d6b25a';g.font='600 38px Georgia,serif';g.textAlign='center';g.textBaseline='middle';
+  g.fillText('P E R S P E C T I V A   \u2726   F E N E S T R A   A P E R T A   \u2726',520,42);
+  var t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.wrapS=THREE.RepeatWrapping;t.repeat.set(4,1);t.anisotropy=maxAniso;
+  return new THREE.MeshStandardMaterial({map:t,roughness:.6});
+}
+// cadre doré autour de La Cène au plafond
+box(0,H-0.1,-4.49,9.3,0.2,0.3,goldM);box(0,H-0.1,0.49,9.3,0.2,0.3,goldM);
+box(-4.59,H-0.1,-2,0.3,0.2,5.28,goldM);box(4.59,H-0.1,-2,0.3,0.2,5.28,goldM);
+
+// tentures de damas
+function damaskTex(base,pat,trim){
+  var c=mkCanvas(256,512),g=c.getContext('2d'),x,y;
+  g.fillStyle=base;g.fillRect(0,0,256,512);
+  for(y=40;y<500;y+=90){for(x=0;x<300;x+=64){var ox=(Math.floor(y/90)%2)*32;
+    g.fillStyle=pat;g.beginPath();g.ellipse(x+ox-0,y,15,30,0,0,7);g.fill();
+    g.fillStyle=trim;g.beginPath();g.arc(x+ox,y,5,0,7);g.fill();}}
+  g.strokeStyle=trim;g.lineWidth=10;g.strokeRect(12,12,232,470);
+  g.fillStyle=trim;for(x=0;x<256;x+=16){g.fillRect(x+4,486,8,26);}
+  var t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.anisotropy=maxAniso;return t;
+}
+function hanging(x,z,rotY,w,h,a,p,tr){
+  var g=new THREE.Group();g.position.set(x,4.3,z);g.rotation.y=rotY;scene.add(g);
+  g.add(new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshStandardMaterial({map:damaskTex(a,p,tr),roughness:.9,side:THREE.DoubleSide})));
+  var rod=new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,w+0.3,8),bronzeM);rod.rotation.z=PI/2;rod.position.y=h/2+0.05;g.add(rod);
+}
+hanging(-5.93,-7.5,PI/2,2.2,3.4,'#6e1620','#8d2230','#d6b25a');
+hanging(5.93,-12.0,-PI/2,1.5,3.0,'#1f3a5f','#2c4f7d','#d6b25a');
+
+// niches et vases
+function nicheTex(){
+  var c=mkCanvas(128,256),g=c.getContext('2d');
+  g.beginPath();g.moveTo(6,256);g.lineTo(6,70);g.arc(64,70,58,PI,0,false);g.lineTo(122,256);g.closePath();
+  var gr=g.createRadialGradient(64,150,10,64,150,140);gr.addColorStop(0,'#3a2e22');gr.addColorStop(1,'#120d09');g.fillStyle=gr;g.fill();
+  g.strokeStyle='#d6b25a';g.lineWidth=5;g.stroke();
+  var t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.anisotropy=maxAniso;return t;
+}
+var nicheT=nicheTex();
+var vaseGeo=new THREE.LatheGeometry([[0,0],[0.14,0],[0.16,0.03],[0.1,0.1],[0.07,0.2],[0.12,0.35],[0.2,0.5],[0.22,0.65],[0.17,0.8],[0.1,0.88],[0.14,0.92],[0.14,0.96],[0,0.96]].map(function(p){return new THREE.Vector2(p[0],p[1]);}),28);
+[[-1,2.4],[1,2.4]].forEach(function(a){
+  var s=a[0],z=a[1];
+  var n=new THREE.Mesh(new THREE.PlaneGeometry(1.7,3.4),new THREE.MeshBasicMaterial({map:nicheT,transparent:true}));
+  n.rotation.y=s<0?PI/2:-PI/2;n.position.set(s*5.96,2.45,z);scene.add(n);
+  var ped=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.9,0.5),plasterM);ped.position.set(s*5.6,0.45,z);scene.add(ped);
+  var vs=new THREE.Mesh(vaseGeo,marbleM);vs.position.set(s*5.6,0.9,z);vs.scale.set(1.1,1.1,1.1);scene.add(vs);
+});
+
+// lustres à couronne de bronze
+function chandelier(x,z,li){
+  var y=7.0,g=new THREE.Group();g.position.set(x,y,z);scene.add(g);
+  var ring=new THREE.Mesh(new THREE.TorusGeometry(0.9,0.04,8,40),bronzeM);ring.rotation.x=PI/2;g.add(ring);
+  var ring2=new THREE.Mesh(new THREE.TorusGeometry(0.45,0.03,8,28),goldM);ring2.rotation.x=PI/2;ring2.position.y=0.2;g.add(ring2);
+  var chain=new THREE.Mesh(new THREE.CylinderGeometry(0.02,0.02,H-y,6),bronzeM);chain.position.y=(H-y)/2;g.add(chain);
+  var ball=new THREE.Mesh(new THREE.SphereGeometry(0.11,16,12),goldM);ball.position.y=-0.45;g.add(ball);
+  for(var i=0;i<3;i++){var a=i/3*PI*2,sp=new THREE.Mesh(new THREE.CylinderGeometry(0.012,0.012,1.0,5),bronzeM);sp.position.set(Math.cos(a)*0.45,0.0,Math.sin(a)*0.45);sp.rotation.set(Math.sin(a)*0.5,0,-Math.cos(a)*0.5);g.add(sp);}
+  for(i=0;i<10;i++){var t=i/10*PI*2,cx=Math.cos(t)*0.9,cz=Math.sin(t)*0.9;
+    var cd=new THREE.Mesh(new THREE.CylinderGeometry(0.035,0.035,0.22,8),candleM);cd.position.set(cx,0.13,cz);g.add(cd);
+    addFlame(x+cx,y+0.38,z+cz,0.12,0.2,0);}
+  var pl=new THREE.PointLight(0xffb066,li,12,1.2);pl.position.set(x,y-0.3,z);scene.add(pl);
+  flames.push({sp:null,light:pl,li:li,ph:Math.random()*6.28,w:0,h:0});
+}
+chandelier(0,9,0.9);chandelier(0,4.2,0.9);
+
+/* ---------- lumière ---------- */
+scene.add(new THREE.HemisphereLight(0xdfe6f0,0x4a3a2a,0.75));
+scene.add(new THREE.AmbientLight(0xffffff,0.22));
+[[-6,0.9]].forEach(function(a){
+  var l=new THREE.PointLight(0xffd9a8,a[1],16,1);l.position.set(0,8.2,a[0]);scene.add(l);
+});
+function spot(target,pos,intensity,angle){
+  var s=new THREE.SpotLight(0xffe2b8,intensity,40,angle,0.55,1);
+  s.position.copy(pos);s.target.position.copy(target);scene.add(s);scene.add(s.target);
+}
+
+/* ---------- textures canvas ---------- */
+function mkCanvas(w,h){var c=document.createElement('canvas');c.width=w;c.height=h;return c;}
+function hex(n){return '#'+('000000'+n.toString(16)).slice(-6);}
+function schematic(d){
+  var cw=1024,ch=Math.max(300,Math.round(cw*d.h/d.w));
+  var c=mkCanvas(cw,ch),g=c.getContext('2d');
+  var hy=d.vp[1]*ch,vx=d.vp[0]*cw;
+  var gr=g.createLinearGradient(0,0,0,ch);gr.addColorStop(0,hex(d.tone[0]));gr.addColorStop(1,hex(d.tone[1]));
+  g.fillStyle=gr;g.fillRect(0,0,cw,ch);
+  g.strokeStyle='rgba(239,232,218,.28)';g.lineWidth=2;
+  var k;
+  for(k=-8;k<=8;k++){ g.beginPath();g.moveTo(vx,hy);g.lineTo(vx+k*cw*0.35,ch+40);g.stroke(); }
+  for(k=1;k<=7;k++){ var y=hy+(ch-hy)*Math.pow(k/7,2); g.beginPath();g.moveTo(0,y);g.lineTo(cw,y);g.stroke(); }
+  if(d.ceil){
+    for(k=-8;k<=8;k++){ g.beginPath();g.moveTo(vx,hy);g.lineTo(vx+k*cw*0.35,-40);g.stroke(); }
+    for(k=1;k<=6;k++){ var y2=hy-hy*Math.pow(k/6,2); g.beginPath();g.moveTo(0,y2);g.lineTo(cw,y2);g.stroke(); }
+  }
+  g.setLineDash([14,10]);g.strokeStyle='rgba(201,161,90,.9)';g.lineWidth=3;g.beginPath();g.moveTo(0,hy);g.lineTo(cw,hy);g.stroke();g.setLineDash([]);
+  g.fillStyle='#c9a15a';g.beginPath();g.arc(vx,hy,12,0,7);g.fill();
+  var fs=Math.round(Math.min(cw,ch*1.3)*0.05);
+  g.textAlign='center';g.font='italic 600 '+Math.round(fs*1.2)+'px Georgia,serif';
+  g.fillStyle='rgba(15,17,20,.7)';g.fillRect(0,ch*0.04,cw,fs*3.1);
+  g.fillStyle='#efe8da';g.fillText(d.title,cw/2,ch*0.04+fs*1.3);
+  g.font=fs*0.7+'px Arial,sans-serif';g.fillStyle='#c9a15a';
+  g.fillText('Schéma de perspective · importe l’image du tableau',cw/2,ch*0.04+fs*2.5);
+  return c;
+}
+function overlay(d){
+  var cw=1024,ch=Math.max(300,Math.round(cw*d.h/d.w));
+  var c=mkCanvas(cw,ch),g=c.getContext('2d');
+  var hy=d.vp[1]*ch,vx=d.vp[0]*cw;
+  g.strokeStyle='rgba(255,196,90,.9)';g.lineWidth=2.5;
+  for(var a=0;a<24;a++){var t=a/24*PI*2;g.beginPath();g.moveTo(vx,hy);g.lineTo(vx+Math.cos(t)*3000,hy+Math.sin(t)*3000);g.stroke();}
+  g.setLineDash([16,10]);g.strokeStyle='rgba(120,220,255,.95)';g.lineWidth=3;g.beginPath();g.moveTo(0,hy);g.lineTo(cw,hy);g.stroke();g.setLineDash([]);
+  g.fillStyle='#fff';g.strokeStyle='#e0a030';g.lineWidth=4;g.beginPath();g.arc(vx,hy,14,0,7);g.fill();g.stroke();
+  g.fillStyle='rgba(15,17,20,.75)';var fs=Math.round(Math.min(cw,ch*1.3)*0.04);g.font='600 '+fs+'px Arial,sans-serif';
+  g.fillRect(vx+22,hy-fs-8,fs*8.4,fs*1.5);g.fillStyle='#fff';g.textAlign='left';g.fillText('point de fuite (indicatif)',vx+30,hy-fs*0.2-4);
+  g.fillStyle='rgba(120,220,255,1)';g.fillText('ligne d’horizon',12,hy-10);
+  return c;
+}
+function plaqueTex(d,pw,ph){
+  var c=mkCanvas(768,Math.round(768*ph/pw)),g=c.getContext('2d'),W=c.width,Hc=c.height;
+  g.fillStyle='#efe8da';g.fillRect(0,0,W,Hc);g.strokeStyle='#b49a68';g.lineWidth=4;g.strokeRect(10,10,W-20,Hc-20);
+  g.fillStyle='#1b1a17';g.textAlign='left';var x=36,y=Hc*0.2,u=Hc/6.2;
+  g.font='600 '+u*0.62+'px Arial,sans-serif';g.fillText((d.artist+' ('+d.years+')').toUpperCase().slice(0,44),x,y);
+  g.font='italic 600 '+u*0.9+'px Georgia,serif';
+  var t=d.title,words=t.split(' '),line='',yy=y+u*1.1;
+  words.forEach(function(w){var test=line?line+' '+w:w; if(g.measureText(test).width>W-72&&line){g.fillText(line,x,yy);line=w;yy+=u*0.95;}else line=test;});
+  g.fillText(line,x,yy);
+  g.font=u*0.62+'px Arial,sans-serif';g.fillStyle='#3b382f';
+  g.fillText(d.date,x,yy+u*1.0);g.fillText(d.support,x,yy+u*1.7);g.fillText(d.dim,x,yy+u*2.4);
+  var tx=new THREE.CanvasTexture(c);tx.encoding=THREE.sRGBEncoding;tx.anisotropy=maxAniso;return tx;
+}
+function hotTex(){
+  var c=mkCanvas(96,96),g=c.getContext('2d');
+  var gr=g.createRadialGradient(48,48,6,48,48,46);gr.addColorStop(0,'rgba(255,214,130,.95)');gr.addColorStop(.35,'rgba(255,200,100,.35)');gr.addColorStop(1,'rgba(255,200,100,0)');
+  g.fillStyle=gr;g.fillRect(0,0,96,96);
+  g.strokeStyle='#fff';g.lineWidth=5;g.beginPath();g.arc(48,48,18,0,7);g.stroke();
+  g.fillStyle='#c9892a';g.beginPath();g.arc(48,48,9,0,7);g.fill();
+  var t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;return t;
+}
+var HOT=hotTex();
+
+/* ---------- tableaux ---------- */
+var pickables=[], sprites=[], overlays=[], guideGroup=new THREE.Group();scene.add(guideGroup);guideGroup.visible=false;
+P.forEach(function(d){
+  var g=new THREE.Group();g.position.set(d.pos[0],d.pos[1],d.pos[2]);if(d.ceiling){g.rotation.order='YXZ';g.rotation.set(PI/2,0,0);}else g.rotation.y=d.rotY;scene.add(g);d.group=g;
+  var f=d.fr;
+  var frame=new THREE.Mesh(new THREE.BoxGeometry(d.w+2*f,d.h+2*f,0.06),d.gold?new THREE.MeshStandardMaterial({color:0xb08a3e,metalness:.6,roughness:.4}):mat(0x8a8274,.9));
+  frame.position.z=0.03;g.add(frame);d.frame=frame;
+  var tex=new THREE.CanvasTexture(schematic(d));tex.encoding=THREE.sRGBEncoding;tex.anisotropy=maxAniso;
+  var pm=new THREE.MeshStandardMaterial({map:tex,roughness:.75});if(d.ceiling){pm.emissive=new THREE.Color(0xffffff);pm.emissiveMap=tex;pm.emissiveIntensity=0.7;}
+  var art=new THREE.Mesh(new THREE.PlaneGeometry(d.w,d.h),pm);art.position.z=0.062;art.userData.id=d.id;g.add(art);d.art=art;pickables.push(art);
+  var ot=new THREE.CanvasTexture(overlay(d));
+  var ov=new THREE.Mesh(new THREE.PlaneGeometry(d.w,d.h),new THREE.MeshBasicMaterial({map:ot,transparent:true,depthWrite:false}));
+  ov.position.z=0.07;ov.visible=false;g.add(ov);d.ov=ov;overlays.push(ov);
+  // cartel mural
+  var pw=d.small?0.46:0.95,ph=d.small?0.23:0.5,px,py;
+  if(d.small){px=0;py=-(d.h/2+f+0.17);}else{px=d.w/2+f+0.2+pw/2;py=1.45-d.pos[1];}
+  var pl=new THREE.Mesh(new THREE.PlaneGeometry(pw,ph),new THREE.MeshStandardMaterial({map:plaqueTex(d,pw,ph),roughness:.8}));
+  if(d.ceiling){pl.position.set(-5.97,1.45,-3);pl.rotation.y=PI/2;scene.add(pl);}else{pl.position.set(px,py,0.02);g.add(pl);}
+  // repères cliquables
+  var sz=Math.max(0.13,0.045*Math.max(d.w,d.h));
+  d.sprites=d.hs.map(function(h,i){
+    var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:HOT,transparent:true,depthWrite:false}));
+    sp.userData={id:d.id,idx:i,base:sz};sp.scale.set(sz,sz,1);g.add(sp);sprites.push(sp);return sp;
+  });
+  placeHot(d);
+  // projecteur
+  var n=new THREE.Vector3(Math.sin(d.rotY),0,Math.cos(d.rotY)),c0=new THREE.Vector3(d.pos[0],d.pos[1],d.pos[2]);
+  var dist=d.small?1.9:(d.id==='athenes'?8:7),up=d.small?1.5:4;
+  if(!d.ceiling)spot(c0.clone(),c0.clone().add(n.clone().multiplyScalar(dist)).add(new THREE.Vector3(0,up,0)),d.small?1.5:2.0,d.small?0.55:0.75);
+});
+function placeHot(d){
+  d.sprites.forEach(function(sp,i){var h=d.hs[i];sp.position.set((h[0]-0.5)*d.curW,(0.5-h[1])*d.curH,0.13);});
+}
+
+/* guides : horizon et lignes de fuite de la salle */
+(function(){
+  var gm=new THREE.LineBasicMaterial({color:0xffc45a});
+  function line(a,b,m){var geo=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(a[0],a[1],a[2]),new THREE.Vector3(b[0],b[1],b[2])]);guideGroup.add(new THREE.Line(geo,m||gm));}
+  for(var x=-5;x<=5;x+=1){ line([x,0.02,12.8],[x,0.02,-12.9]); }
+  var hm=new THREE.LineBasicMaterial({color:0x78dcff});
+  line([-5.97,1.6,12.8],[-5.97,1.6,-12.9],hm);line([5.97,1.6,12.8],[5.97,1.6,-12.9],hm);line([-6,1.6,-12.94],[6,1.6,-12.94],hm);
+  var vp=new THREE.Mesh(new THREE.SphereGeometry(0.1,16,16),new THREE.MeshBasicMaterial({color:0xffffff}));vp.position.set(0,1.6,-12.9);guideGroup.add(vp);
+  // arêtes sol-mur vers le même point
+  line([-6,0.02,12.8],[0,1.6,-12.9],new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:.35}));
+  line([6,0.02,12.8],[0,1.6,-12.9],new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:.35}));
+})();
+
+/* ---------- caméra & déplacement ---------- */
+var cam={x:0,z:11.8,yaw:0,pitch:0.04};
+var tw=null;
+function applyCam(){camera.position.set(cam.x,1.6,cam.z);camera.rotation.set(cam.pitch,cam.yaw,0);}
+function limitX(z){var dz=Math.abs(z-9);if(dz<2.2){var e=6+Math.sqrt(R*R-dz*dz)-0.55;return Math.max(5.5,e);}return 5.5;}
+function clampCam(){cam.z=Math.max(-12.2,Math.min(12.4,cam.z));var lx=limitX(cam.z);cam.x=Math.max(-lx,Math.min(lx,cam.x));}
+function look(from,to){var dx=to[0]-from[0],dz=to[2]-from[2],dy=to[1]-from[1];return{yaw:Math.atan2(-dx,-dz),pitch:Math.atan2(dy,Math.hypot(dx,dz))};}
+var stops=[
+ {id:'entree',label:'Entrée',pos:[0,11.5],at:[0,3.2,-13]},
+ {id:'arnolfini',label:'Van Eyck',pos:[-6.75,9],at:[-8.28,1.55,9]},
+ {id:'antonello',label:'Antonello',pos:[6.75,9],at:[8.28,1.5,9]},
+ {id:'cene',label:'Léonard · plafond',pos:[0,3.5],at:[0,10,-2]},
+ {id:'miroir',label:'Léonard · miroir',pos:[0,6],at:[0,0,4.9]},
+ {id:'athenes',label:'Raphaël',pos:[0,-1],at:[0,3.6,-13]},
+ {id:'tintoret',label:'Tintoret',pos:[-1.2,-6],at:[6,3.0,-6]}
+];
+var curStop=0;
+function goTo(i){
+  var s=stops[i];curStop=i;var l=look([s.pos[0],1.6,s.pos[1]],s.at);
+  var dy=l.yaw-cam.yaw;while(dy>PI)dy-=2*PI;while(dy<-PI)dy+=2*PI;
+  tw={t:0,dur:1.5,x0:cam.x,z0:cam.z,yaw0:cam.yaw,pitch0:cam.pitch,x1:s.pos[0],z1:s.pos[1],yaw1:cam.yaw+dy,pitch1:l.pitch};
+  markStops();
+  if(s.id==='entree')showIntro();else if(s.id==='miroir')showMirror();else showWork(s.id);
+  hideHint();
+}
+function markStops(){Array.prototype.forEach.call($('#stops').children,function(b,i){b.setAttribute('aria-current',i===curStop?'true':'false');});}
+stops.forEach(function(s,i){var b=document.createElement('button');b.textContent=s.label;b.addEventListener('click',function(){goTo(i);});$('#stops').appendChild(b);});
+
+/* entrées utilisateur */
+var keys={},mv={f:0,b:0,l:0,r:0};
+window.addEventListener('keydown',function(e){keys[e.code]=true;hideHint();});
+window.addEventListener('keyup',function(e){keys[e.code]=false;});
+Array.prototype.forEach.call(document.querySelectorAll('#pad button'),function(b){
+  var m=b.dataset.m;
+  b.addEventListener('pointerdown',function(e){mv[m]=1;e.preventDefault();hideHint();});
+  ['pointerup','pointerleave','pointercancel'].forEach(function(ev){b.addEventListener(ev,function(){mv[m]=0;});});
+});
+var drag=null;
+cv.addEventListener('pointerdown',function(e){drag={x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,moved:false};cv.setPointerCapture(e.pointerId);cv.classList.add('drag');tw=null;});
+cv.addEventListener('pointermove',function(e){
+  if(!drag)return;var dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;
+  if(Math.abs(e.clientX-drag.x0)+Math.abs(e.clientY-drag.y0)>6){drag.moved=true;hideHint();}
+  var k=camera.fov/ (cv.clientHeight||600) * PI/180;
+  cam.yaw-=dx*k*1.1;cam.pitch=Math.max(-1.45,Math.min(1.45,cam.pitch-dy*k*1.1));
+});
+cv.addEventListener('pointerup',function(e){
+  cv.classList.remove('drag');
+  if(drag&&!drag.moved)pick(e.clientX,e.clientY);
+  drag=null;
+});
+cv.addEventListener('wheel',function(e){e.preventDefault();camera.fov=Math.max(34,Math.min(75,camera.fov+e.deltaY*0.03));camera.updateProjectionMatrix();},{passive:false});
+var ray=new THREE.Raycaster(),ndc=new THREE.Vector2();
+function pick(cx,cy){
+  var r=cv.getBoundingClientRect();ndc.set(((cx-r.left)/r.width)*2-1,-((cy-r.top)/r.height)*2+1);ray.setFromCamera(ndc,camera);
+  var vis=sprites.filter(function(s){return s.visible;});
+  var h=ray.intersectObjects(vis,false);
+  if(h.length){var u=h[0].object.userData;showWork(u.id,u.idx);return;}
+  var a=ray.intersectObjects(pickables,false);
+  if(a.length){showWork(a[0].object.userData.id);}
+}
+function hideHint(){$('#hint').style.opacity=0;}
+setTimeout(hideHint,9000);
+
+/* ---------- panneau ---------- */
+var sheet=$('#sheet'),card=$('#card'),selId=null;
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+function closeBtn(){return '<button class="close" id="xClose" aria-label="Fermer">×</button>';}
+function bindClose(){var x=$('#xClose');if(x)x.addEventListener('click',function(){sheet.hidden=true;});}
+function showIntro(){
+  selId=null;sheet.hidden=false;
+  card.innerHTML=closeBtn()+'<div class="art">Introduction</div><h2>La perspective, fenêtre ouverte</h2><div class="meta">Salle à l\u2019antique · sol de marbre noir miroir</div>'+
+  '<p>En 1435, Alberti compare le tableau à une « fenêtre ouverte » sur le monde. Le défi : faire croire à de la profondeur sur une surface plate.</p>'+
+  '<h3>Le vocabulaire</h3><p><b>Ligne d’horizon</b> : la hauteur des yeux. <b>Lignes de fuite</b> : les parallèles qui semblent converger. <b>Point de fuite</b> : leur point de rencontre. <b>Raccourci</b> : la déformation d’un corps vu en profondeur. <b>Perspective aérienne</b> : le bleu qui estompe les lointains.</p>'+
+  '<p class="note">Active « Lignes de fuite » pour voir l’horizon et les convergences de la salle. Lève les yeux : La Cène occupe le plafond, et son reflet se lit dans le sol. Utilise la barre du bas pour suivre le parcours.</p>';
+  bindClose();
+}
+function showWork(id,idx){
+  var d=byId[id];selId=id;sheet.hidden=false;
+  var html=closeBtn()+'<div class="art">'+esc(d.artist)+' · '+esc(d.years)+'</div><h2>'+esc(d.title)+'</h2>'+
+   '<div class="meta">'+esc(d.date)+' · '+esc(d.support)+' · '+esc(d.dim)+'</div>';
+  if(idx!=null){var h=d.hs[idx];html+='<h3>'+esc(h[2])+'</h3><p>'+esc(h[3])+'</p><p class="note">Position du repère approximative.</p><div class="hot"></div>';}
+  html+='<h3>La perspective</h3><p>'+esc(d.persp)+'</p><h3>Pourquoi ici ?</h3><p>'+esc(d.why)+'</p>';
+  html+='<div class="row"><button id="bImg">Importer l’image</button><button id="bNext">Œuvre suivante</button></div>';
+  card.innerHTML=html;bindClose();
+  $('#bImg').addEventListener('click',function(){$('#fOne').click();});
+  $('#bNext').addEventListener('click',function(){var i=stopIndex(id),n=(i+1)%stops.length;if(stops[n].id==='miroir')n=(n+1)%stops.length;goTo(n);});
+}
+function showMirror(){
+  selId=null;sheet.hidden=false;
+  card.innerHTML=closeBtn()+'<div class="art">Léonard de Vinci</div><h2>La Cène dans le sol</h2><div class="meta">Reflet du plafond · profondeur apparente : 10 m sous le sol</div><p>Le sol poli reflète le plafond. La Cène semble flotter sous tes pieds, comme dans une seconde salle inversée : la profondeur est doublée sans rien peindre de plus.</p><p class="note">Si l\u2019image paraît à l\u2019envers depuis ta position, utilise « Retourner la Cène ».</p>';
+  bindClose();
+}
+function stopIndex(id){for(var i=0;i<stops.length;i++)if(stops[i].id===id)return i;return 0;}
+
+/* ---------- import des images ---------- */
+function norm(s){return s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();}
+var KEYS={arnolfini:/arnolfini|eyck|epoux/,antonello:/sebast|antonello|messina/,cene:/cene|last|supper|vinci|leonardo/,athenes:/athen|school|raphael|segnatura/,tintoret:/tintoret|marc|mark|decouverte|finding/};
+var DB=null;
+function dbPut(id,blob){try{if(DB)DB.transaction('img','readwrite').objectStore('img').put(blob,id);}catch(e){}}
+function dbLoad(){try{if(!DB)return;var st=DB.transaction('img').objectStore('img');P.forEach(function(d){var r=st.get(d.id);r.onsuccess=function(){if(r.result&&!IMAGE_URLS[d.id])setImage(d.id,r.result,true);};});}catch(e){}}
+function dbOpen(){try{var r=indexedDB.open('salle-perspective',1);r.onupgradeneeded=function(){r.result.createObjectStore('img');};r.onsuccess=function(){DB=r.result;dbLoad();};}catch(e){}}
+function loadUrls(){Object.keys(IMAGE_URLS).forEach(function(k){if(IMAGE_URLS[k]&&byId[k])setImage(k,IMAGE_URLS[k],true,true);});}
+function setImage(id,file,skipSave,isUrl){
+  if(!skipSave)dbPut(id,file);
+  var d=byId[id],url=isUrl?file:URL.createObjectURL(file),im=new Image();if(isUrl)im.crossOrigin='anonymous';
+  im.onload=function(){
+    var t=new THREE.Texture(im);t.encoding=THREE.sRGBEncoding;t.anisotropy=maxAniso;t.needsUpdate=true;
+    var m=d.art.material;if(m.map)m.map.dispose();m.map=t;if(d.ceiling)m.emissiveMap=t;m.needsUpdate=true;
+    var a=im.naturalWidth/im.naturalHeight,w,h;
+    if(a>d.w/d.h){w=d.w;h=d.w/a;}else{h=d.h;w=d.h*a;}
+    d.curW=w;d.curH=h;d.art.scale.set(w/d.w,h/d.h,1);d.ov.scale.set(w/d.w,h/d.h,1);
+    d.frame.scale.set((w+2*d.fr)/(d.w+2*d.fr),(h+2*d.fr)/(d.h+2*d.fr),1);
+    placeHot(d);d.loaded=true;
+  };
+  im.src=url;
+}
+function assign(files){
+  var list=Array.prototype.slice.call(files),used={},rest=[];
+  list.forEach(function(f){
+    var n=norm(f.name),hit=null;
+    Object.keys(KEYS).forEach(function(k){if(!hit&&KEYS[k].test(n))hit=k;});
+    if(hit&&!used[hit]){used[hit]=1;setImage(hit,f);}else rest.push(f);
+  });
+  rest.forEach(function(f){var k=P.filter(function(p){return !used[p.id]&&!p.loaded;})[0];if(k){used[k.id]=1;setImage(k.id,f);}});
+}
+var flipped=false;$('#bFlip').addEventListener('click',function(){flipped=!flipped;byId.cene.group.rotation.y=flipped?PI:0;});
+$('#bImport').addEventListener('click',function(){$('#fAll').click();});
+$('#fAll').addEventListener('change',function(e){if(e.target.files.length)assign(e.target.files);e.target.value='';});
+$('#fOne').addEventListener('change',function(e){if(e.target.files[0]&&selId)setImage(selId,e.target.files[0]);e.target.value='';});
+['dragover','drop'].forEach(function(ev){window.addEventListener(ev,function(e){e.preventDefault();if(ev==='drop'&&e.dataTransfer&&e.dataTransfer.files.length)assign(e.dataTransfer.files);});});
+
+/* boutons */
+$('#bGuides').addEventListener('click',function(e){var on=e.currentTarget.getAttribute('aria-pressed')!=='true';e.currentTarget.setAttribute('aria-pressed',on);guideGroup.visible=on;overlays.forEach(function(o){o.visible=on;});});
+$('#bSpots').addEventListener('click',function(e){var on=e.currentTarget.getAttribute('aria-pressed')!=='true';e.currentTarget.setAttribute('aria-pressed',on);sprites.forEach(function(s){s.visible=on;});});
+
+/* ---------- boucle ---------- */
+function resize(){var w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
+window.addEventListener('resize',resize);resize();
+var last=performance.now();
+function frame(now){
+  var dt=Math.min(0.05,(now-last)/1000);last=now;
+  if(tw){
+    tw.t+=dt/tw.dur;var k=Math.min(1,tw.t),e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
+    cam.x=tw.x0+(tw.x1-tw.x0)*e;cam.z=tw.z0+(tw.z1-tw.z0)*e;cam.yaw=tw.yaw0+(tw.yaw1-tw.yaw0)*e;cam.pitch=tw.pitch0+(tw.pitch1-tw.pitch0)*e;
+    if(k>=1)tw=null;
+  }else{
+    var f=(keys.KeyW||keys.KeyZ||keys.ArrowUp?1:0)+mv.f-((keys.KeyS||keys.ArrowDown?1:0)+mv.b);
+    var s=(keys.KeyD||keys.ArrowRight?1:0)+mv.r-((keys.KeyA||keys.KeyQ||keys.ArrowLeft?1:0)+mv.l);
+    if(f||s){
+      var sp=3.2*dt,sy=Math.sin(cam.yaw),cy=Math.cos(cam.yaw);
+      cam.x+=(-sy*f+cy*s)*sp;cam.z+=(-cy*f-sy*s)*sp;clampCam();
+    }
+  }
+  var pulse=1+0.18*Math.sin(now/380);
+  flames.forEach(function(f){var k=0.88+0.12*Math.sin(now/90+f.ph)+0.07*Math.sin(now/37+f.ph*2);if(f.sp)f.sp.scale.set(f.w*(0.95+0.1*Math.sin(now/130+f.ph)),f.h*k,1);if(f.light)f.light.intensity=f.li*k;});
+  sprites.forEach(function(sp){var b=sp.userData.base*pulse;sp.scale.set(b,b,1);});
+  applyCam();try{updateMirror();renderer.render(scene,camera);}catch(err){showErr('Erreur 3D : '+err.message);return;}requestAnimationFrame(frame);
+}
+dbOpen();loadUrls();applyCam();markStops();showIntro();
+requestAnimationFrame(frame);
+})();
+</script>
+
+</body></html>
