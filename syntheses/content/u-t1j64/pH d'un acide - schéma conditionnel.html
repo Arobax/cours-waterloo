@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>pH d'un acide : schéma conditionnel</title>
+<style>
+:root{--bg:#eef1f4;--ink:#1b2733;--card:#fff;--grey:#b3bbc4;--gtxt:#7d8792;--g:#1f9d55;--gbg:#dff3e6;--line:#d3d9df;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141b22;--ink:#e6ebf0;--card:#1c252e;--grey:#46525e;--gtxt:#7f8b97;--g:#4cc682;--gbg:#173a29;--line:#2c3844}}
+*,*::before,*::after{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Avenir Next","Segoe UI",system-ui,sans-serif}
+main{max-width:860px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:1.5rem;margin:0 0 4px}
+.sub{margin:0 0 16px;color:var(--gtxt)}
+.ctl{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:12px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
+label{display:flex;flex-direction:column;font-size:.85rem;color:var(--gtxt);gap:3px}
+input{font:inherit;padding:6px 8px;width:130px;border:1px solid var(--grey);border-radius:6px;background:var(--bg);color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.go{background:var(--g);border-color:var(--g);color:#fff;font-weight:600;margin-top:12px;padding:8px 16px}.go:hover{filter:brightness(1.1)}
+button{font:inherit;font-size:.88rem;padding:5px 10px;border:1px solid var(--grey);background:var(--bg);color:var(--ink);border-radius:999px;cursor:pointer}
+button:hover{border-color:var(--g)}button.sel{background:var(--g);border-color:var(--g);color:#fff}
+button:focus-visible,input:focus-visible{outline:2px solid var(--g);outline-offset:2px}
+#cas{margin:10px 0 0;font-weight:600}
+.n{border:2px solid var(--grey);border-radius:10px;padding:9px 12px;background:var(--card);transition:background .25s,border-color .25s,opacity .25s}
+.n h3{margin:0 0 2px;font-size:.98rem}
+.n p{margin:2px 0}
+.f{font-size:.95rem}math{font-size:1.12em}math[display="block"]{margin:3px 0}
+.v{font-weight:600;min-height:1.2em}
+.n.on{border-color:var(--g);background:var(--gbg)}
+.n.off{border-style:dashed;opacity:.55;color:var(--gtxt)}
+.n.off .v{visibility:hidden}
+.d{border-radius:26px;text-align:center}
+.ar{width:2px;height:28px;margin:0 auto 8px;background:var(--grey);position:relative;transition:background .25s}
+.ar::after{content:"";position:absolute;left:-5px;bottom:-7px;border:6px solid transparent;border-top:8px solid var(--grey);border-bottom:0}
+.ar.on{background:var(--g)}.ar.on::after{border-top-color:var(--g)}
+.ar span{position:absolute;right:12px;top:4px;font-size:.8rem;white-space:nowrap;color:var(--gtxt)}
+.ar.on span{color:var(--g);font-weight:600}
+.ar.grow{flex:1;min-height:28px}
+.br{display:grid;grid-template-columns:1fr 2.2fr;gap:14px}
+.col{display:flex;flex-direction:column}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:0}
+.two .n{margin-bottom:0}
+table{border-collapse:collapse;width:100%;font-size:.88rem;margin-top:4px}
+td,th{border:1px solid var(--line);padding:2px 6px;text-align:center}
+.n.on td,.n.on th{border-color:var(--g)}
+.res{margin-top:10px}
+@media (max-width:640px){.br,.two{grid-template-columns:1fr}.ar.grow{min-height:20px;flex:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>pH d'un acide : schéma conditionnel</h1>
+<p class="sub">Choisis un exemple ou entre tes valeurs : le chemin suivi s'allume en vert, le reste est grisé.</p>
+
+<div class="ctl">
+ <div class="row">
+  <label>Concentration CA (mol/L)<input id="ca" value="0,1" inputmode="decimal"></label>
+  <label>pKa (vide = non fourni)<input id="pka" value="4,76" inputmode="decimal"></label>
+ </div>
+ <div class="chips" id="chips"></div>
+ <button class="go" id="go">Lancer la vérification</button>
+ <p id="cas"></p>
+</div>
+
+<div class="n on" id="in"><h3>Entrée</h3><p class="f">Acide, CA, pKa (s'il existe dans le document)</p><p class="v" id="in-v"></p></div>
+<div class="ar on" data-f="in"></div>
+<div class="n d" id="d1"><h3>pKa fourni et pKa &gt; 0 ?</h3><p class="v" id="d1-v"></p></div>
+
+<div class="br">
+ <div class="col">
+  <div class="ar" data-f="fort"><span>non</span></div>
+  <div class="n" id="fort"><h3>Acide fort</h3><p class="f" id="fort-f"></p><p class="v" id="fort-v"></p></div>
+  <div class="ar grow" data-f="fort"></div>
+ </div>
+ <div class="col">
+  <div class="ar" data-f="ka"><span>oui : acide faible</span></div>
+  <div class="n" id="ka"><h3>Constante d'acidité</h3><p class="f" id="ka-f"></p><p class="v" id="ka-v"></p></div>
+  <div class="ar" data-f="tab"></div>
+  <div class="n" id="tab"><h3>Tableau de transformation</h3>
+   <div id="tab-f"></div>
+   <p class="v" id="tab-v"></p></div>
+  <div class="ar" data-f="eq"></div>
+  <div class="n" id="eq"><h3>Loi d'action de masse</h3><p class="f" id="eq-f"></p><p class="v" id="eq-v"></p></div>
+  <div class="two">
+   <div><div class="ar" data-f="apx"><span>acide faible : CA − x ≈ CA</span></div>
+    <div class="n" id="apx"><h3>Approximation</h3><p class="f" id="apx-f"></p><p class="v" id="apx-v"></p></div></div>
+   <div><div class="ar" data-f="cpl"><span>calcul complet</span></div>
+    <div class="n" id="cpl"><h3>Résolution complète</h3><p class="f" id="cpl-f"></p><p class="v" id="cpl-v"></p></div></div>
+  </div>
+  <div class="ar" data-f="chk"></div>
+  <div class="n d" id="chk"><h3 id="chk-h"></h3><p class="v" id="chk-v"></p></div>
+  <div class="two" style="margin-top:0">
+   <div><div class="ar" data-f="ok"><span>oui</span></div><div class="n" id="ok"><h3>Approximation valide</h3><p class="f">Garder pH approché (≈ pH complet)</p></div></div>
+   <div><div class="ar" data-f="ko"><span>non</span></div><div class="n" id="ko"><h3>Approximation rejetée</h3><p class="f">Retenir le pH du calcul complet</p></div></div>
+  </div>
+  <div class="ar" data-f="chk"></div>
+ </div>
+</div>
+
+<div class="n" id="end"><h3>Conclusion</h3><p class="v" id="end-v"></p></div>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+const IDS=['fort','ka','tab','eq','apx','cpl','chk','ok','ko','end'];
+const Mi=s=>`<mi>${s}</mi>`,Mn=s=>`<mn>${s}</mn>`,Mo=s=>`<mo>${s}</mo>`,Mr=s=>`<mrow>${s}</mrow>`,N=s=>`<mi mathvariant="normal">${s}</mi>`;
+const M=(s,b)=>`<math${b?' display="block"':''}>${s}</math>`;
+const sub=(a,b)=>`<msub>${Mr(a)}${Mr(b)}</msub>`,sup=(a,b)=>`<msup>${Mr(a)}${Mr(b)}</msup>`,fr=(a,b)=>`<mfrac>${Mr(a)}${Mr(b)}</mfrac>`,sq=a=>`<msqrt>${a}</msqrt>`;
+const EQ=Mo('='),MIN=Mo('−'),PL=Mo('+'),DOT=Mo('⋅'),LT=Mo('&lt;');
+const Ka=sub(Mi('K'),N('a')),CA=sub(Mi('C'),N('A')),pKa=sub(N('pK'),N('a')),x=Mi('x'),pH=N('pH'),DL=Mi('Δ'),mu='<mtext>&#160;mol/L</mtext>';
+const Hp=sup(N('H'),Mo('+')),H3O=sup(sub(N('H'),Mn(3))+N('O'),Mo('+')),Am=sup(N('A'),MIN),x2=sup(x,Mn(2));
+const conc=Mo('[')+Hp+Mo(']');
+function fm(n){if(!isFinite(n))return'<mtext>—</mtext>';if(n===0)return Mn('0');const a=Math.abs(n),neg=n<0?MIN:'';
+ if(a>=0.01&&a<1000)return neg+Mn((+a.toPrecision(3)).toString().replace('.',','));
+ const[m,e]=a.toExponential(2).split('e'),ex=parseInt(e);
+ return neg+Mn(m.replace('.',','))+Mo('×')+sup(Mn(10),(ex<0?MIN:'')+Mn(Math.abs(ex)));}
+const ph=h=>(-Math.log10(h)).toFixed(2).replace('.',',');
+const PH=v=>M(pH+EQ+Mn(v));
+$('ka-f').innerHTML=M(Ka+EQ+sup(Mn(10),MIN+pKa),1);
+$('fort-f').innerHTML=M(conc+EQ+CA,1)+M(pH+EQ+MIN+Mi('log')+CA,1);
+$('tab-f').innerHTML='<table><tr><th></th><th>'+M(N('AH'))+'</th><th>'+M(Am)+'</th><th>'+M(H3O)+'</th></tr><tr><td>Initial</td><td>'+M(CA)+'</td><td>'+M(Mn(0))+'</td><td>'+M(Mn(0))+'</td></tr><tr><td>Variation</td><td>'+M(MIN+x)+'</td><td>'+M(PL+x)+'</td><td>'+M(PL+x)+'</td></tr><tr><td>Équilibre</td><td>'+M(CA+MIN+x)+'</td><td>'+M(x)+'</td><td>'+M(x)+'</td></tr></table>';
+$('eq-f').innerHTML=M(Ka+EQ+fr(x2,CA+MIN+x),1);
+$('apx-f').innerHTML=M(x2+EQ+Ka+DOT+CA,1)+M(x+EQ+sq(Ka+DOT+CA),1);
+$('cpl-f').innerHTML=M(x2+PL+Ka+DOT+x+MIN+Ka+DOT+CA+EQ+Mn(0),1)+M(DL+EQ+sup(Ka,Mn(2))+PL+Mn(4)+DOT+Ka+DOT+CA,1)+M(x+EQ+fr(MIN+Ka+PL+sq(DL),Mn(2)),1)+'<small>Racine rejetée : '+M(fr(MIN+Ka+MIN+sq(DL),Mn(2))+LT+Mn(0))+'</small>';
+$('chk-h').innerHTML=M(fr(x,CA)+LT+Mn(5)+Mo('%'))+' ?';
+const num=s=>{s=s.trim().replace(',','.');return s===''?NaN:parseFloat(s)};
+const EX=[
+ {n:'HCl 0,01 M',ca:'0,01',pk:'',t:'HCl'},
+ {n:'HNO₃ 0,05 M (pKa −1,4)',ca:'0,05',pk:'-1,4',t:'HNO₃'},
+ {n:'CH₃COOH 0,1 M (pKa 4,76)',ca:'0,1',pk:'4,76',t:'CH₃COOH'},
+ {n:'C₆H₅COOH 0,05 M (pKa 4,20)',ca:'0,05',pk:'4,20',t:'C₆H₅COOH'},
+ {n:'HF 0,01 M (pKa 3,17)',ca:'0,01',pk:'3,17',t:'HF'},
+ {n:'HCOOH 0,001 M (pKa 3,75)',ca:'0,001',pk:'3,75',t:'HCOOH'}];
+const set=(id,on)=>{const e=$(id);e.classList.toggle('on',on);e.classList.toggle('off',!on)};
+const v=(id,h)=>{const e=$(id+'-v');if(e)e.innerHTML=h};
+function render(){
+ const CA_=num($('ca').value),pk=num($('pka').value);
+ IDS.forEach(i=>{set(i,false);v(i,'')});set('d1',true);
+ if(!(CA_>0)){v('in','Entre une concentration CA &gt; 0.');v('d1','');$('cas').textContent='';refresh();return}
+ const strong=isNaN(pk)||pk<=0;
+ v('in',M(CA+EQ+fm(CA_)+mu)+' ; '+(isNaN(pk)?'pKa non fourni':M(pKa+EQ+fm(pk))));
+ let cas;
+ if(strong){
+  v('d1',isNaN(pk)?'Pas de pKa → <b>non</b>':M(pKa+EQ+fm(pk)+Mo('≤')+Mn(0))+' → <b>non</b>');
+  set('fort',true);set('end',true);
+  v('fort',M(conc+EQ+fm(CA_)+mu)+'<br>'+PH(ph(CA_)));
+  v('end','Acide fort : '+PH(ph(CA_))+' (aucun équilibre à résoudre).');
+  cas=isNaN(pk)?'Cas : acide fort (pas de pKa)':'Cas : acide fort (pKa < 0, totalement dissocié)';
+ }else{
+  const Kv=Math.pow(10,-pk),xa=Math.sqrt(Kv*CA_),D=Kv*Kv+4*Kv*CA_,xc=2*Kv*CA_/(Kv+Math.sqrt(D));
+  const r=xa/CA_,valid=r<0.05;
+  v('d1',M(pKa+EQ+fm(pk)+Mo('&gt;')+Mn(0))+' → <b>oui</b>');
+  ['ka','tab','eq','apx','cpl','chk','end'].forEach(i=>set(i,true));
+  set(valid?'ok':'ko',true);
+  v('ka',M(Ka+EQ+sup(Mn(10),MIN+fm(pk))+EQ+fm(Kv)));
+  v('tab',M(CA+MIN+x+EQ+fm(CA_-xc)+mu)+' ; '+M(x+EQ+fm(xc)+mu));
+  v('eq',M(fm(Kv)+EQ+fr(x2,fm(CA_)+MIN+x)));
+  v('apx',M(x+EQ+fm(xa)+mu)+'<br>'+PH(ph(xa)));
+  v('cpl',M(DL+EQ+fm(D))+'<br>'+M(x+EQ+fm(xc)+mu)+'<br>'+PH(ph(xc)));
+  v('chk',M(fr(x,CA)+EQ+fm(r*100)+Mo('%'))+' → <b>'+(valid?'oui':'non')+'</b>');
+  const ec=Math.abs(parseFloat(ph(xa).replace(',','.'))-parseFloat(ph(xc).replace(',','.'))).toFixed(2).replace('.',',');
+  v('end','Approché : '+PH(ph(xa))+' ; complet : '+PH(ph(xc))+' (écart '+ec+').<br><b>Retenir : '+(valid?PH(ph(xa))+', approximation justifiée.':PH(ph(xc))+' (calcul complet).')+'</b>'+(xc<1e-6?'<br>Solution très diluée : l’autoprotolyse de l’eau n’est plus négligeable.':''));
+  cas='Cas : acide faible, approximation '+(valid?'valide (x/CA < 5 %)':'non valide (x/CA ≥ 5 %), on retient le calcul complet');
+ }
+ $('cas').textContent=cas;refresh();
+}
+function refresh(){document.querySelectorAll('.ar').forEach(a=>a.classList.toggle('on',$(a.dataset.f).classList.contains('on')))}
+const ORDER=['in','d1','fort','ka','tab','eq','apx','cpl','chk','ok','ko','end'];let timers=[];
+function clearAll(){timers.forEach(clearTimeout);timers=[];ORDER.forEach(i=>{$(i).classList.remove('on','off');v(i,'')});$('cas').textContent='';refresh()}
+function run(){const d=matchMedia('(prefers-reduced-motion:reduce)').matches?0:350;render();const cas=$('cas').textContent;
+ const snap=ORDER.map(i=>[i,$(i).className,($(i+'-v')||{}).innerHTML||'']);clearAll();let t=0;
+ snap.forEach(([i,c,h])=>{const at=t;if(c.includes(' on'))t+=d;timers.push(setTimeout(()=>{$(i).className=c;v(i,h);if(i==='end')$('cas').textContent=cas;refresh()},at))})}
+$('go').onclick=run;
+const chips=$('chips');
+EX.forEach((e,i)=>{const b=document.createElement('button');b.textContent=e.n;b.onclick=()=>{$('ca').value=e.ca;$('pka').value=e.pk;sel(i);clearAll()};chips.appendChild(b)});
+function sel(i){[...chips.children].forEach((c,j)=>c.classList.toggle('sel',i===j))}
+['ca','pka'].forEach(i=>$(i).addEventListener('input',()=>{sel(-1);clearAll()}));
+sel(2);clearAll();
+</script>
+</body>
+</html>

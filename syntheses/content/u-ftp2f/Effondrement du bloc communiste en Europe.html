@@ -6,9 +6,9 @@
 <title>Effondrement du bloc communiste en Europe</title>
 <style>
 :root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
---bg:#faf8f4;--fg:#1f1d1a;--line:#b9b2a6;--root:#7a1f2b;--rootfg:#fff;--d1:#e8d9c8;--d2:#efe6da;--leaf:#fff;--bd:#d8d0c3;--btn:#fff;--can:#e2e2e2;--hv:#cdeccf}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17161a;--fg:#ece8e1;--line:#4d4a52;--root:#b8485a;--rootfg:#fff;--d1:#3a3340;--d2:#2c2832;--leaf:#211f26;--bd:#3d3a44;--btn:#26242b;--can:#3a3a42;--hv:#2f5b3a}}
-:root[data-theme="dark"]{--bg:#17161a;--fg:#ece8e1;--line:#4d4a52;--root:#b8485a;--rootfg:#fff;--d1:#3a3340;--d2:#2c2832;--leaf:#211f26;--bd:#3d3a44;--btn:#26242b;--can:#3a3a42;--hv:#2f5b3a}
+--bg:#faf8f4;--fg:#1f1d1a;--line:#b9b2a6;--root:#7a1f2b;--rootfg:#fff;--d1:#e8d9c8;--d2:#efe6da;--leaf:#fff;--bd:#d8d0c3;--btn:#fff;--can:#e2e2e2;--hv:#cdeccf;--c2:#d6e4f2;--c3:#f5e3c3}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17161a;--fg:#ece8e1;--line:#4d4a52;--root:#b8485a;--rootfg:#fff;--d1:#3a3340;--d2:#2c2832;--leaf:#211f26;--bd:#3d3a44;--btn:#26242b;--can:#3a3a42;--hv:#2f5b3a;--c2:#2b3d52;--c3:#4a3f2c}}
+:root[data-theme="dark"]{--bg:#17161a;--fg:#ece8e1;--line:#4d4a52;--root:#b8485a;--rootfg:#fff;--d1:#3a3340;--d2:#2c2832;--leaf:#211f26;--bd:#3d3a44;--btn:#26242b;--can:#3a3a42;--hv:#2f5b3a;--c2:#2b3d52;--c3:#4a3f2c}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 body{margin:0;background:var(--bg);color:var(--fg);font:13px/1.25 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 header{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:10px 14px;flex-wrap:wrap}
@@ -24,7 +24,8 @@ button{font:inherit;background:var(--btn);color:var(--fg);border:1px solid var(-
 .left .l{text-align:right}
 .node.has>.l{cursor:pointer;user-select:none}
 .d1>.l{background:var(--d1);font-weight:700;font-size:14px}
-.d2>.l{background:var(--d2);font-weight:600}
+.d2>.l{background:var(--c2);font-weight:600}
+.d3>.l{background:var(--c3)}
 .m{display:inline-block;width:12px;opacity:.55;font-weight:700}
 .kids{display:flex;flex-direction:column;gap:3px;position:relative;margin-left:14px}
 .kids::before{content:"";position:absolute;left:-14px;top:50%;width:14px;border-top:1px solid var(--line)}
@@ -42,6 +43,8 @@ button{font:inherit;background:var(--btn);color:var(--fg);border:1px solid var(-
 .node.c>.kids{display:none}
 .l{transition:background-color .2s ease,border-color .2s ease}
 .node.c>.l{background:var(--can)}
+.d2.c>.l{background:color-mix(in srgb,var(--can) 45%,var(--c2))}
+.d3.c>.l{background:color-mix(in srgb,var(--can) 45%,var(--c3))}
 .node:has(>.l:hover) .l{background:var(--hv);border-color:#6fb37a}
 .kids{animation:in .22s ease}
 .left .kids{animation-name:inl}
