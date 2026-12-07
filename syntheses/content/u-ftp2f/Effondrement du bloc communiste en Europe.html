@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Effondrement du bloc communiste en Europe</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#faf8f4;--fg:#1f1d1a;--line:#b9b2a6;--root:#7a1f2b;--rootfg:#fff;--d1:#e8d9c8;--d2:#efe6da;--leaf:#fff;--bd:#d8d0c3;--btn:#fff;--can:#e2e2e2;--hv:#cdeccf}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17161a;--fg:#ece8e1;--line:#4d4a52;--root:#b8485a;--rootfg:#fff;--d1:#3a3340;--d2:#2c2832;--leaf:#211f26;--bd:#3d3a44;--btn:#26242b;--can:#3a3a42;--hv:#2f5b3a}}
+:root[data-theme="dark"]{--bg:#17161a;--fg:#ece8e1;--line:#4d4a52;--root:#b8485a;--rootfg:#fff;--d1:#3a3340;--d2:#2c2832;--leaf:#211f26;--bd:#3d3a44;--btn:#26242b;--can:#3a3a42;--hv:#2f5b3a}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font:13px/1.25 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:10px 14px;flex-wrap:wrap}
+header span{font-size:12px;opacity:.7}
+button{font:inherit;background:var(--btn);color:var(--fg);border:1px solid var(--bd);border-radius:6px;padding:4px 10px;cursor:pointer}
+.wrap{overflow-x:auto;padding:8px 14px 40px}
+.mm{display:flex;align-items:center;justify-content:center;width:max-content;min-width:100%;margin:0 auto}
+.side{display:flex;align-items:center}
+.root{background:var(--root);color:var(--rootfg);font-weight:700;font-size:15px;text-align:center;padding:12px 14px;border-radius:12px;max-width:170px;margin:0 14px}
+.node{display:flex;align-items:center}
+.left .node{flex-direction:row-reverse}
+.l{border:1px solid var(--bd);background:var(--leaf);border-radius:6px;padding:3px 7px;max-width:210px;cursor:default}
+.left .l{text-align:right}
+.node.has>.l{cursor:pointer;user-select:none}
+.d1>.l{background:var(--d1);font-weight:700;font-size:14px}
+.d2>.l{background:var(--d2);font-weight:600}
+.m{display:inline-block;width:12px;opacity:.55;font-weight:700}
+.kids{display:flex;flex-direction:column;gap:3px;position:relative;margin-left:14px}
+.kids::before{content:"";position:absolute;left:-14px;top:50%;width:14px;border-top:1px solid var(--line)}
+.kids>.node{position:relative;padding-left:14px}
+.kids>.node::before{content:"";position:absolute;left:0;top:50%;width:14px;border-top:1px solid var(--line)}
+.kids>.node::after{content:"";position:absolute;left:0;top:0;bottom:0;border-left:1px solid var(--line)}
+.kids>.node:first-child::after{top:50%}
+.kids>.node:last-child::after{bottom:50%}
+.kids>.node:only-child::after{display:none}
+.left .kids{margin-left:0;margin-right:14px}
+.left .kids::before{left:auto;right:-14px}
+.left .kids>.node{padding-left:0;padding-right:14px}
+.left .kids>.node::before{left:auto;right:0}
+.left .kids>.node::after{left:auto;right:0;border-left:0;border-right:1px solid var(--line)}
+.node.c>.kids{display:none}
+.l{transition:background-color .2s ease,border-color .2s ease}
+.node.c>.l{background:var(--can)}
+.node:has(>.l:hover) .l{background:var(--hv);border-color:#6fb37a}
+.kids{animation:in .22s ease}
+.left .kids{animation-name:inl}
+@keyframes in{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:none}}
+@keyframes inl{from{opacity:0;transform:translateX(6px)}to{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+<header>
+<span>Clique sur une branche pour l'ouvrir ou la fermer (gris = fermée).</span>
+<div><button id="all">Tout déplier</button> <button id="none">Tout replier</button></div>
+</header>
+<div class="wrap"><div class="mm" id="mm"></div></div>
+<script>
+const T=`1. Chute en URSS
+  a. Causes
+    1) Puissance coûteuse
+      Armement : bouclier nucléaire
+      Politique mondialiste
+      Dettes déjà là en 1985
+    2) Modèle dépassé
+      Population mal nourrie
+      Retards techniques
+      Population doute du modèle
+      Peu d'évolution depuis Staline
+    3) Dissidence
+      Droits de l'Homme (Sakharov)
+      Communisme moins attractif
+  b. Perestroïka (1985, Gorbatchev)
+    Principe
+      Réformer en profondeur
+      Rester communiste
+    Politique
+      Démocratisation
+        Censure levée
+        Multipartisme
+        Liberté d'expression
+      Glasnost = transparence
+        Activités de l'État visibles
+        Droit de critiquer l'État
+      Réformes institutionnelles
+        Président de l'URSS
+        Nouveau parlement
+      1991 : fin du pacte de Varsovie
+    Économie
+      Secteur privé (commerce, services)
+      Économie de marché
+        Prix libres
+        Production libre
+        Offre et demande
+  c. Conséquences internes
+    Population
+      Niveau de vie effondré
+      Chômage, inflation
+      Salaires < prix
+      Grèves multipliées
+    Nomenklatura (nouvelle bourgeoisie)
+      Accuse : anarchie
+      Perd ses privilèges
+    Réformateurs du PC
+      Abandonnent Gorbatchev
+      Soutiennent Eltsine
+    Putsch raté (1991)
+      Conservateurs + KGB
+      Cible : Gorbatchev
+      Eltsine résiste → échec
+2. Chute en Europe
+  a. Causes
+    Crise économique
+      Niveau de vie en baisse
+      Explosions sociales
+      Besoin de changement
+    « Effet Gorbatchev »
+      Démocratisation hors URSS
+      Fin du pacte de Varsovie
+      Affaiblit intransigeants, renforce réformateurs et opposition
+    Voc : Brejnev (1906-1982)
+      SALT, invasion Afghanistan
+  b. Fin des régimes : 2 scénarios
+    Sans lutte
+      Pologne, Hongrie, Tchécoslovaquie
+      Déroulé
+        Manifestations → démocratie
+        Élections libres
+        Communistes battus
+      Pologne
+        Solidarność (Gdansk 1980)
+          Syndicats indépendants, illégaux
+          Président : Walesa
+        Élections libres
+          99 sièges/100 au sénat
+          Walesa 1er président
+      Tchécoslovaquie : révolution de Velours
+        Charte 77 (1977-1990)
+          Dissidents, droits de l'homme
+          Alerte l'opinion internationale
+          Membres persécutés (Havel)
+          Dissoute en 1990
+        Havel 1er président
+    Difficile : Roumanie
+      Manifestations → répression
+        État d'urgence (Ceaușescu)
+      Discours hué, émeutes
+      Forces de sécurité tirent
+      Fraternisation avec l'armée
+      Ceaușescu remplacé
+        Conseil de front de salut national
+      Couple arrêté, exécuté
+      Élections : victoire du conseil
+  c. Réunification allemande
+    Origines
+      Hongrie ouvre frontière autrichienne
+        340 000 Est-Allemands (1989)
+      Chute du mur de Berlin
+        Symbole d'oppression
+      Visite Gorbatchev → manifestations
+        Honecker se retire
+    Processus
+      Leipzig, nov. 1989
+        « Wir sind ein Volk »
+      Libre circulation
+        Unité déjà dans les mentalités
+      1990 : traité de Moscou
+        Réunification officielle
+      1999 : Berlin capitale
+    Réunification difficile
+      Unification monétaire
+        1 mark est = 1 DM
+        Mark est moins valable
+        Différence payée par l'État
+      Aide aux Länder de l'Est
+        Fin du Comecon
+        Mauvaise qualité
+        Chômage, inflation
+      Conséquences
+        Perte de compétitivité
+        Mesures drastiques → conflits sociaux
+        Poussée extrême droite
+  d. Difficultés dues aux changements
+    Passage à l'économie de marché
+      Manque d'expérience, de capitaux
+      Méthodes destructrices
+        Production en chute
+        Usines fermées → chômage
+        Inflation
+        Pouvoir d'achat en baisse
+      Fortes résistances
+    Montée des nationalismes
+      Fin du « ciment » communiste
+      États multinationaux éclatent
+        Tensions, voire guerres`;
+const tops=[],st=[];
+T.split("\n").forEach(s=>{const d=(s.length-s.trimStart().length)/2,n={t:s.trim(),k:[]};
+  if(d===0)tops.push(n);else st[d-1].k.push(n);st[d]=n;});
+function build(n,d){
+  const e=document.createElement("div");e.className="node d"+d+(n.k.length?" has":"");
+  const l=document.createElement("div");l.className="l";
+  const m=document.createElement("span");m.className="m";l.append(m,n.t);e.append(l);
+  if(n.k.length){const k=document.createElement("div");k.className="kids";
+    n.k.forEach(c=>k.append(build(c,d+1)));e.append(k);
+    const set=c=>{e.classList.toggle("c",c);m.textContent=c?"+":"−"};
+    set(d>=2);l.onclick=()=>set(!e.classList.contains("c"));}
+  return e;}
+const mm=document.getElementById("mm");
+const R=document.createElement("div"),L=document.createElement("div"),C=document.createElement("div");
+R.className="side";L.className="side left";C.className="root";
+C.textContent="Effondrement du bloc communiste en Europe";
+L.append(build(tops[1],1));R.append(build(tops[0],1));
+mm.append(L,C,R);
+function all(c){document.querySelectorAll(".node.has").forEach(e=>{e.classList.toggle("c",c);e.querySelector(":scope>.l>.m").textContent=c?"+":"−"})}
+document.getElementById("all").onclick=()=>all(false);
+document.getElementById("none").onclick=()=>{all(true);document.querySelectorAll(".d1").forEach(e=>{e.classList.remove("c");e.querySelector(":scope>.l>.m").textContent="−"})};
+</script>
+</body>
+</html>
