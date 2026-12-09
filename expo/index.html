@@ -513,6 +513,33 @@ function paintFinal(){return paintPanel([
   {t:'Et vous, qu’est-ce que vous éclairez ?',font:'italic 300 96px '+SERIF,col:'#2a2724',y:180}
  ],{w:1600,h:300,bg:'#d8d4cc'})}
 
+// ============================================================ cartels
+// Une même famille : auteur en capitales espacées, titre en italique, filet, date, dimensions ; alignement à gauche.
+// Chaque salle décline la matière (fond, encre, tranche) et l'échelle : u = hauteur des capitales du corps de texte, en mètres,
+// calculée pour être lue depuis l'endroit où l'on regarde le tableau.
+const CARTEL_TXT={
+  leo:{a:'Léonard de Vinci',t:['Saint Jean Baptiste'],d:'Vers 1508 – 1519',m:'73 × 56,5 cm'},
+  raph:{a:'Raphaël',t:['La Transfiguration'],d:'1516 – 1520',m:'410 × 279 cm'},
+  ver:{a:'Véronèse',t:['Les Noces de Cana'],d:'1562 – 1563',m:'677 × 994 cm'},
+  vul:{a:'Tintoret',t:['Vulcain surprenant','Vénus et Mars'],d:'Vers 1555',m:'135 × 198 cm'},
+  stm:{a:'Tintoret',t:['La Découverte','du corps de saint Marc'],d:'1562 – 1566',m:'396 × 400 cm'}};
+function paintCartel(T,S){
+  const F=60,capK=.68,m=Math.round(F*.8),mt=C2(8,8).getContext('2d');
+  const fA='600 '+Math.round(F*.72)+'px '+SERIF,fT='italic 500 '+Math.round(F*1.26)+'px '+SERIF,fB='500 '+F+'px '+SERIF,lsA=Math.round(F*.72*.16);
+  const wd=(f,s,ls)=>{mt.font=f;try{mt.letterSpacing=(ls||0)+'px'}catch(e){}const w=mt.measureText(s).width;try{mt.letterSpacing='0px'}catch(e){}return w};
+  const A=T.a.toUpperCase(),cw=Math.max(wd(fA,A,lsA),...T.t.map(s=>wd(fT,s)),wd(fB,T.d),wd(fB,T.m),F*7.5);
+  const W=Math.ceil(cw+2*m);
+  const yA=m+F*.72*capK,yT=yA+F*1.26*1.12,yR=yT+(T.t.length-1)*F*1.26*1.06+F*.5,yD=yR+F*.42+F*capK+F*.1,yM=yD+F*1.3,H=Math.ceil(yM+m*.9);
+  const c=C2(W,H),g=c.getContext('2d');g.fillStyle=S.bg;g.fillRect(0,0,W,H);
+  if(S.grain){const id=g.getImageData(0,0,W,H),d=id.data,R=mulberry(W*7+H);for(let i=0;i<d.length;i+=4){const n=(R()-.5)*S.grain;d[i]+=n;d[i+1]+=n;d[i+2]+=n}g.putImageData(id,0,0)}
+  g.textAlign='left';g.textBaseline='alphabetic';
+  g.font=fA;g.fillStyle=S.sub;try{g.letterSpacing=lsA+'px'}catch(e){}g.fillText(A,m,yA);try{g.letterSpacing='0px'}catch(e){}
+  g.font=fT;g.fillStyle=S.ink;T.t.forEach((s,i)=>g.fillText(s,m-F*.04,yT+i*F*1.26*1.06));
+  g.fillStyle=S.rule;g.fillRect(m,yR,Math.round(F*1.3),Math.max(2,Math.round(F*.045)));
+  g.font=fB;g.fillStyle=S.ink2;g.fillText(T.d,m,yD);g.fillText(T.m,m,yM);
+  return {c,capPx:F*capK};
+}
+
 // ============================================================
 //  MONDE — plan, géométrie, lumière précalculée, collisions
 //  Repère : x = est, z = sud (le « y » du plan), y = hauteur. Mètres.
@@ -578,6 +605,17 @@ function beamLit(b,p,n){
   const shape=clamp(V.dot(n,Ld),.12,1)/V.dot(b.n,Ld);
   return b.E((u/b.w)+.5,(v/b.h)+.5)*shape;
 }
+// petits projecteurs des cartels : tache douce à plateau (le cartel est éclairé régulièrement, le mur autour s'éteint en fondu)
+const SPOTS=[];
+function spotLit(s,p,n){
+  const d=V.sub(p,s.c),w=V.dot(d,s.n);if(w<-.03||w>(s.wallOnly?.006:.4))return 0;
+  let f;
+  if(s.rect){const a=Math.abs(V.dot(d,s.r))-s.hw,b=Math.abs(V.dot(d,s.up))-s.hh;if(a>s.soft||b>s.soft)return 0; // projecteur à découpe : rectangle adouci, à peine plus grand que le cartel
+    f=(1-smoothstep(-s.soft,s.soft,a))*(1-smoothstep(-s.soft,s.soft,b))}
+  else{const u=V.dot(d,s.r)/s.su,v=V.dot(d,s.up)/s.sv,q=Math.sqrt(u*u+v*v);if(q>=1.9)return 0;f=Math.pow(1-smoothstep(.75,1.9,q),1.5)}
+  const Ld=V.norm(V.add(V.sc(s.n,.8),V.sc(s.up,.6)));
+  return s.I*f*clamp(V.dot(n,Ld),.1,1)/V.dot(s.n,Ld);
+}
 
 // ---------------------------------------------------------------- précalcul d'éclairage d'un sommet
 function aoBox(p,n,B){
@@ -599,6 +637,7 @@ function bake(zone,p,n,B){
   if(Z.rake){const v=rakeLit(p,n)*sao;for(let k=0;k<3;k++){dy[k]+=v*W27[k]+.17*ao*W27[k]}}
   for(const b of BEAMS){if(b.zone!==zone)continue;const v=beamLit(b,p,n);if(v>0){const t=b.dyn?dy:l;for(let k=0;k<3;k++)t[k]+=v*b.col[k];
     if(b.dynE){const vd=b.dynE((V.dot(V.sub(p,b.c),b.r)/b.w)+.5,(V.dot(V.sub(p,b.c),b.up)/b.h)+.5)*clamp(V.dot(n,b.n),.15,1);for(let k=0;k<3;k++)dy[k]+=vd*W27[k]}}}
+  for(const s of SPOTS){if(s.zone!==zone)continue;const v=spotLit(s,p,n);if(v>0){const t=s.dyn?dy:l;for(let k=0;k<3;k++)t[k]+=v*s.col[k]}}
   return [l,dy];
 }
 
@@ -643,11 +682,11 @@ const DOOR=(side,a,b,y1,y0)=>({side,a,b,y0:y0===undefined?-10:y0,y1});
 space({id:'S0',zone:'S0',x0:.1,x1:7.9,z0:14.1,z1:16.3,h:2.6,F:mat([.035,.033,.031],M.stone),W:mat([.03,.028,.026],M.paint),C:mat([.02,.02,.02],M.paint),open:[DOOR('E',14.4,16.0,2.3)]});
 space({id:'D01',zone:'S0',door:1,x0:7.9,x1:8.1,z0:14.4,z1:16.0,h:2.3,sides:['N','S'],F:mat([.035,.033,.031],M.stone),W:mat([.03,.028,.026],M.paint),C:mat([.03,.03,.03],M.paint),skipAO:'WE'});
 // salle 1 — Léonard
-space({id:'R1',zone:'R1',x0:8.1,x1:11.9,z0:13.1,z1:16.9,h:3,F:mat([.04,.032,.026],M.wood),W:mat([.036,.026,.019],M.paint),C:mat([.025,.02,.016],M.paint),open:[DOOR('W',14.4,16.0,2.3),DOOR('N',10.6,11.7,2.3)]});
+space({id:'R1',zone:'R1',fine:{E:.05},x0:8.1,x1:11.9,z0:13.1,z1:16.9,h:3,F:mat([.04,.032,.026],M.wood),W:mat([.036,.026,.019],M.paint),C:mat([.025,.02,.016],M.paint),open:[DOOR('W',14.4,16.0,2.3),DOOR('N',10.6,11.7,2.3)]});
 space({id:'D12',zone:'R1',door:1,x0:10.6,x1:11.7,z0:12.9,z1:13.1,h:2.3,sides:['W','E'],F:mat([.04,.032,.026],M.wood),W:mat([.036,.026,.019],M.paint),C:mat([.03,.025,.02],M.paint),skipAO:'NS'});
 // salle 2 — Raphaël (rampe, plafond plat à 7 m, murs sombres en bas / clairs en haut)
 const R2lo=[.075,.07,.066],R2hi=[.3,.29,.28];
-space({id:'R2',zone:'R2',x0:9.1,x1:14.9,z0:-.9,z1:12.9,h:7,flat:1,splitY:3.25,F:mat([.2,.19,.18],M.stone),W:mat(R2lo,M.paint),Wu:mat(R2hi,M.paint),C:mat([.42,.42,.41],M.paint),
+space({id:'R2',zone:'R2',fine:{N:.06},x0:9.1,x1:14.9,z0:-.9,z1:12.9,h:7,flat:1,splitY:3.25,F:mat([.2,.19,.18],M.stone),W:mat(R2lo,M.paint),Wu:mat(R2hi,M.paint),C:mat([.42,.42,.41],M.paint),
   open:[DOOR('S',10.6,11.7,2.3),DOOR('E',.05,1.45,2.66)]});
 space({id:'D2S',zone:'S2',door:1,x0:14.9,x1:15.1,z0:.05,z1:1.45,h:2.3,sides:['N','S'],F:mat([.03,.03,.03],M.stone),W:mat([.03,.03,.03],M.paint),C:mat([.03,.03,.03],M.paint),skipAO:'WE'});
 // sas 2 — long couloir noir
@@ -661,7 +700,7 @@ space({id:'R3',zone:'R3',x0:20.1,x1:33.9,z0:-.9,z1:16.9,h:9.5,F:mat([.6,.58,.54]
   open:[DOOR('N',26.3,27.7,2.3),DOOR('E',14.1,15.4,2.4)]});
 space({id:'P34',zone:'P34',door:1,x0:33.9,x1:37.1,z0:14.1,z1:15.4,h:2.4,sides:['N','S'],F:mat([.3,.29,.27],M.stone),W:mat([.5,.49,.46],M.paint),C:mat([.4,.4,.38],M.paint),skipAO:'WE'});
 // salle 4 — Vulcain (cabinet rouge)
-space({id:'R4',zone:'R4',x0:37.1,x1:43.9,z0:12.1,z1:16.9,h:3.2,F:mat([.11,.065,.04],M.wood),W:mat([.2,.03,.028],M.paint),C:mat([.09,.03,.025],M.paint),
+space({id:'R4',zone:'R4',fine:{E:.05},x0:37.1,x1:43.9,z0:12.1,z1:16.9,h:3.2,F:mat([.11,.065,.04],M.wood),W:mat([.2,.03,.028],M.paint),C:mat([.09,.03,.025],M.paint),
   open:[DOOR('W',14.1,15.4,2.4),DOOR('N',41.7,43.7,2.4)]});
 space({id:'C45',zone:'C45',door:1,x0:41.7,x1:43.7,z0:8.9,z1:12.1,h:2.4,sides:['W','E'],F:mat([.03,.03,.03],M.stone),W:mat([.028,.026,.026],M.paint),C:mat([.02,.02,.02],M.paint),skipAO:'NS'});
 // salle 5 — Saint Marc (noir absolu)
@@ -689,7 +728,8 @@ function buildWall(B,side,base){
   const bk=[A0,A1];ops.forEach(o=>{bk.push(clamp(o.a,A0,A1),clamp(o.b,A0,A1))});bk.sort((p,q)=>p-q);
   const fyA=a=>{const q=XZ(a);return floorY(q[0],q[1])},cyA=a=>{const q=XZ(a);return B.flat?B.h:floorY(q[0],q[1])+B.h};
   const quad=(s0,s1,bot,top,P)=>{const hgt=Math.max(top(s0),top(s1))-Math.min(bot(s0),bot(s1));if(hgt<.005)return;
-    const nu=Math.max(1,Math.ceil((s1-s0)/RES)),nv=Math.max(1,Math.ceil(hgt/RES));
+    const res=(B.fine&&B.fine[side])||RES; // maillage plus fin sur les murs qui portent un cartel (tache de lumière douce)
+    const nu=Math.max(1,Math.ceil((s1-s0)/res)),nv=Math.max(1,Math.ceil(hgt/res));
     grid(GEO,nu,nv,(s,t)=>{const a=lerp(s0,s1,s),q=XZ(a);return[q[0],lerp(bot(a),top(a),t),q[1]]},nrm,{...base,...P})};
   const span=(s0,s1,bot,top)=>{ if(B.splitY){const sy=()=>B.splitY;quad(s0,s1,bot,a=>Math.max(bot(a),Math.min(top(a),B.splitY)),B.W);quad(s0,s1,a=>Math.min(top(a),Math.max(bot(a),B.splitY)),top,B.Wu)}else quad(s0,s1,bot,top,B.W)};
   for(let i=0;i<bk.length-1;i++){const s0=bk[i],s1=bk[i+1];if(s1-s0<1e-4)continue;const mid=(s0+s1)/2;
@@ -705,6 +745,8 @@ function hangPainting(D){
   const W=WALLDIR[D.wall],n=W.n,r=W.r,up=[0,1,0];
   const c=D.c; // centre sur la surface du mur
   const beam={zone:D.zone,c,n,r,up,w:D.w,h:D.h,fw:D.fw,E:D.E,col:D.col,dynE:D.dynE};BEAMS.push(beam);
+  // halo du projecteur autour du cadre (sur les murs maillés finement, remplace le débord que donnait le maillage grossier)
+  if(D.spill)SPOTS.push({zone:D.zone,c,n,r,up,rect:true,hw:D.w/2+D.fw,hh:D.h/2+D.fw,soft:D.spillSoft||.3,I:D.spill,col:D.spillCol||D.col,dyn:!!D.spillDyn,wallOnly:true});
   const geo=new Geo();const off=.035;
   const nu=24,nv=24;
   grid(geo,nu,nv,(s,t)=>V.add(V.add(V.add(c,V.sc(r,(s-.5)*D.w)),V.sc(up,(.5-t)*D.h)),V.sc(n,off)),n,{zone:D.zone,alb:[1,1,1],mat:0,uv:(s,t)=>[s,t]});
@@ -731,6 +773,35 @@ function panel(D){ // panneau texte : texture éclairée par la zone (pas de fai
   box(GEO,[0,1,2].map(i=>Math.min(...pts.map(p=>p[i]))),[0,1,2].map(i=>Math.max(...pts.map(p=>p[i]))),{zone:D.zone,alb:D.edge||[.05,.05,.05]});
 }
 
+// cartel : plaque mince posée à quelques millimètres du mur, face imprimée (texture), tranche dans la matière de la salle,
+// éclairée par la lumière de sa zone et, si besoin, par un petit projecteur dédié (SPOTS) dont la tache déborde doucement sur le mur
+const CARTEL={
+  // salle 1 : petite pièce sombre et intime — plaque de noyer sombre, lettres ivoire, minuscule projecteur chaud
+  leo:{zone:'R1',wall:'E',c:[11.9,1.25,15.8],u:.0165,dp:.012,edge:[.03,.021,.014],emat:M.wood,
+    st:{bg:'#1a130d',ink:'#e2d3b6',ink2:'#cbbb9e',sub:'#b19f81',rule:'#7a6649',grain:6},spot:{I:.62,col:WARM}},
+  // salle 2 : haute salle grise, lumière zénithale froide — plaque d'ardoise, lettres gris clair
+  raph:{zone:'R2',wall:'N',c:[14.2,1.74,-.9],u:.046,dp:.018,edge:[.035,.035,.037],emat:M.stone,
+    st:{bg:'#25262a',ink:'#ecebe7',ink2:'#d3d2ce',sub:'#a9aab0',rule:'#72747a',grain:5},spot:{I:.5,col:[.97,.98,1]}},
+  // salle 3 : grande salle blanche — panneau de pierre claire, encre sombre, aucune lumière ajoutée (le plafond suffit)
+  ver:{zone:'R3',wall:'S',c:[21.0,1.6,16.9],u:.058,dp:.016,edge:[.6,.57,.52],emat:M.stone,
+    st:{bg:'#ddd6c9',ink:'#2a2724',ink2:'#3a3631',sub:'#6b645b',rule:'#9a9184',grain:5}},
+  // salle 4 : cabinet rouge — laque sang-de-bœuf, lettres d'or pâle, filet doré ; s'allume avec la salle
+  vul:{zone:'R4',wall:'E',c:[43.9,1.27,16.2],u:.027,dp:.009,edge:[.36,.25,.1],emat:M.gilt,
+    st:{bg:'#2c0b0a',ink:'#e6cc94',ink2:'#d4b984',sub:'#b39062',rule:'#8a6a3a',grain:5},spot:{I:.36,col:W27,dyn:true,pad:.015,soft:.03}},
+  // salle 5 : noir absolu — plaque noire, lettres grises (pas de blanc), un filet de lumière à peine
+  stm:{zone:'R5',wall:'N',c:[46.15,1.35,-.9],u:.04,dp:.014,edge:[.012,.012,.013],emat:M.black,
+    st:{bg:'#0d0d0e',ink:'#d2cdc3',ink2:'#c6c1b7',sub:'#aba69c',rule:'#55524c',grain:3},spot:{I:.85,col:[1,.97,.93]}}};
+function hangCartel(id,img){
+  const D=CARTEL[id],W=WALLDIR[D.wall],n=W.n,r=W.r,up=[0,1,0],c=D.c,k=D.u/img.capPx,w=img.c.width*k,h=img.c.height*k;
+  D.w=w;D.h=h;
+  if(D.spot){const pad=D.spot.pad||D.u*1.6,soft=D.spot.soft||D.u*1.8;SPOTS.push({zone:D.zone,c,n,r,up,rect:true,hw:w/2+pad,hh:h/2+pad,soft,I:D.spot.I,col:D.spot.col,dyn:!!D.spot.dyn})}
+  const geo=new Geo();
+  grid(geo,12,8,(s,t)=>V.add(V.add(V.add(c,V.sc(r,(s-.5)*w)),V.sc(up,(.5-t)*h)),V.sc(n,D.dp)),n,{zone:D.zone,alb:[1,1,1],uv:(s,t)=>[s,t]});
+  PAINTINGS.push({geo,tex:img.c,id:'cartel-'+id});
+  const pts=[];for(const a of[-w/2,w/2])for(const b of[-h/2,h/2])for(const e of[.002,D.dp-.0015])pts.push(V.add(V.add(V.add(c,V.sc(r,a)),V.sc(up,b)),V.sc(n,e)));
+  box(GEO,[0,1,2].map(i=>Math.min(...pts.map(p=>p[i]))),[0,1,2].map(i=>Math.max(...pts.map(p=>p[i]))),{zone:D.zone,alb:D.edge,mat:D.emat});
+}
+
 // ---------------------------------------------------------------- assemblage du monde
 const OBST=[];   // obstacles (bancs)
 let MIRROR=null, CURTAIN=null, WINDOW=null;
@@ -749,14 +820,16 @@ function wallArrow(c,n,d,len,emis){
 }
 function buildWorld(T){
   // tableaux (dimensions réelles en mètres)
-  hangPainting({id:'leo',tex:T.leo,zone:'R1',wall:'E',c:[11.9,1.45,15],w:.57,h:.69,fw:.05,fd:.05,falb:[.025,.018,.013],fmat:M.paint,fillet:[.3,.22,.1],E:()=>1.35,col:[1,.92,.82]});
-  hangPainting({id:'raph',tex:T.raph,zone:'R2',wall:'N',c:[12,.96+4.05/2,-.9],w:2.78,h:4.05,fw:.1,fd:.08,falb:[.28,.2,.1],fmat:M.gilt,E:(u,v)=>.85+.5*smoothstep(0,1,v),col:[1,.97,.92]});
+  hangPainting({id:'leo',tex:T.leo,zone:'R1',wall:'E',c:[11.9,1.45,15],w:.57,h:.69,fw:.05,fd:.05,falb:[.025,.018,.013],fmat:M.paint,fillet:[.3,.22,.1],E:()=>1.35,col:[1,.92,.82],spill:2.4});
+  hangPainting({id:'raph',tex:T.raph,zone:'R2',wall:'N',c:[12,.96+4.05/2,-.9],w:2.78,h:4.05,fw:.1,fd:.08,falb:[.28,.2,.1],fmat:M.gilt,E:(u,v)=>.85+.5*smoothstep(0,1,v),col:[1,.97,.92],spill:.5,spillSoft:.25});
   hangPainting({id:'ver',tex:T.ver,zone:'R3',wall:'S',c:[27,.8+6.77/2,16.9],w:9.94,h:6.77,fw:.07,fd:.07,falb:[.07,.06,.05],fmat:M.paint,E:()=>.62,col:N40});
   hangPainting({id:'vul',tex:T.vul,zone:'R4',wall:'E',c:[43.9,1.5,14.5],w:1.98,h:1.35,fw:.08,fd:.06,falb:[.4,.29,.13],fmat:M.gilt,E:()=>.05,col:W27,
-    dynE:(u,v)=>(1.35-.75*u)*(.8+.25*v)*.95});
+    dynE:(u,v)=>(1.35-.75*u)*(.8+.25*v)*.95,spill:.7,spillCol:W27,spillDyn:true});
   hangPainting({id:'stm',tex:T.stm,zone:'R5',wall:'N',c:[43,.4+3.96/2,-.9],w:4.0,h:3.96,fw:.06,fd:.06,falb:[.015,.015,.015],fmat:M.paint,E:()=>1.0,col:[1,.97,.93]});
   panel({id:'intro',tex:T.intro,zone:'S0',wall:'N',c:[2.9,1.55,14.1],w:2.2,h:.88,E:()=>.75,col:WARM,edge:[.02,.02,.02]});
   panel({id:'final',tex:T.fin,zone:'EX',wall:'S',c:[52.4,1.5,2.3],w:2.0,h:.375,edge:[.5,.49,.46]});
+  // cartels (avant la construction des murs : leurs projecteurs éclairent le mur autour)
+  for(const id of Object.keys(CARTEL))hangCartel(id,paintCartel(CARTEL_TXT[id],CARTEL[id].st));
   // espaces
   for(const B of SP)buildSpace(B);
   // bandeau zénithal de la salle 2
@@ -1110,15 +1183,27 @@ const st={mode:'free',started:false,t:0,logE:Math.log(.7),grade:{...GRADE.S0,tin
 // ---------------------------------------------------------------- visite auto : [t, x, z, regard x, y, z, (hauteur des yeux)]
 const TOUR=[
  [0,.7,15.2,2.9,1.5,14.1],[5,1.2,15.25,2.9,1.55,14.1],[9.5,2.4,15.3,3.5,1.5,14.1],[13.5,3.7,15.25,12,1.45,15],[19,6.8,15.2,12,1.45,15],
- [20,7.8,15.1,12,1.47,15],[26,10.15,15.02,11.9,1.58,15.03],[31,10.65,15,11.9,1.58,15.03],[35,10.65,15,11.9,1.73,14.88],[38.5,10.75,14.8,11.25,2.45,13],[41,11.1,13.9,11.15,1.9,11],
- [42,11.15,12.5,12,2.2,-.9],[47,11.4,11,12,2,-.9],[54,11.8,8.5,12,2.3,-.9],[61,12,6.2,12,3,-.9],[67,12,4.9,12,4,-.9],[72,12,4.6,12,4.45,-.9],[76,13,2.4,12,3.6,-.9],[79.5,14.2,.9,15.6,1.5,.75],
- [82,15.6,.75,17.2,1.6,.6],[85,16.9,.3,17,1.6,-2.4],[88.5,17,-1.7,21,1.6,-2.2],[92,18.8,-2.2,28.1,1.3,-2.2],[100,24,-2.2,28.1,1.2,-1.6],[104,26.6,-2.15,27,1.4,0],[107,27,-1.5,27,3.5,16.9],
- [108,27,-.5,27,4,16.9],[115,27,.2,27,4,16.9],[122,27,2.6,27,3.7,16.9],[127,27.9,4.05,27,3.4,16.9],[129,27.95,4.55,27,3.2,16.9,1.18],[137,27.95,4.55,27,3.4,16.9,1.18],[140,27.5,5.6,27,3.4,16.9],
- [147,27,10.5,27,3.6,16.9],[153,27,13.6,27,4.6,16.9],[158,27,13.9,27,4.9,16.9],[162,27.3,13.8,27,2.1,16.9],[166,28.6,13.6,31.2,3.3,16.9],[171,31.6,14.2,31.2,3,16.9],[175,33,14.75,36,1.5,14.75],[178,34.6,14.75,37.5,1.4,14.75],
- [179,35.2,14.75,37.5,1.4,14.75],[183,37,14.75,37.8,1.45,14.75],[186,38.4,14.65,43.9,1.5,14.5],[193,40.8,14.5,43.9,1.5,14.5],[199,41.6,14.45,43.9,1.77,14.42],[204,41.2,13.6,40,1.55,12.1],[207,40.15,13.25,40,1.58,12.1],[211,40.2,13.25,40,1.58,12.1],[214,42.4,12.6,42.7,1.5,9],
- [216,42.7,11.4,42.8,1.6,8],[219.5,42.75,9.6,43,2.3,-.9],[224,42.9,7.6,43,2.4,-.9],[231,43,6.9,43,2.4,-.9],[237,43,6.1,43,2.5,-.9],[241,43,6,42.9,1,-.9],[245,43,6,41.6,2.6,-.9],[249,45.5,3.4,49,1.4,1.2],[253,48.3,1.25,50,1.45,1.2],
- [255,49.6,1.2,55,1.45,1.2],[262,51.3,1.15,55,1.45,1.2],[265,51.9,1,52.4,1.45,2.3],[271,52,1,52.4,1.45,2.3],[275,53.6,1.2,60,1.45,1],[283,54.2,1.2,62,1.5,.8]];
-const STEPS=[0,20,42,82,108,179,216,255],TOUR_END=286;
+ // salle 1 : le tableau, puis le regard glisse vers le cartel (lecture), puis revient au doigt levé
+ [20,7.8,15.1,12,1.45,15],[26,10.15,15.02,11.9,1.58,15.03],[31,10.65,15,11.9,1.58,15.03],[33.5,10.62,15.12,11.9,1.36,15.42],[38.5,10.62,15.12,11.9,1.36,15.42],
+ [41,10.65,15,11.9,1.73,14.88],[44.5,10.75,14.8,11.25,2.45,13],[47,11.1,13.9,11.15,1.9,11],
+ // salle 2 : montée de la rampe, le Christ, puis un pas de côté : tableau entier et cartel dans le même regard
+ [48,11.15,12.5,12,2.2,-.9],[53,11.4,11,12,2,-.9],[60,11.8,8.5,12,2.3,-.9],[67,12,6.2,12,3,-.9],[73,12,4.9,12,4,-.9],[78,12,4.6,12,4.45,-.9],
+ [82.5,13,3.9,13.4,2.85,-.9],[88,13,3.9,13.4,2.85,-.9],[92.5,14.2,.9,15.6,1.5,.75],
+ [95,15.6,.75,17.2,1.6,.6],[98,16.9,.3,17,1.6,-2.4],[101.5,17,-1.7,21,1.6,-2.2],[105,18.8,-2.2,28.1,1.3,-2.2],[113,24,-2.2,28.1,1.2,-1.6],[117,26.6,-2.15,27,1.4,0],[120,27,-1.5,27,3.5,16.9],
+ // salle 3 : le banc, l'approche, puis le cartel (à droite du tableau) lu à distance, avant de longer la toile vers la sortie
+ [121,27,-.5,27,4,16.9],[128,27,.2,27,4,16.9],[135,27,2.6,27,3.7,16.9],[140,27.9,4.05,27,3.4,16.9],[142,27.95,4.55,27,3.2,16.9,1.18],[150,27.95,4.55,27,3.4,16.9,1.18],[153,27.5,5.6,27,3.4,16.9],
+ [160,27,10.5,27,3.6,16.9],[166,27,13.6,27,4.6,16.9],[171,27,13.9,27,4.9,16.9],[175,27.3,13.8,27,2.1,16.9],
+ [181,24.2,10.2,22.8,3,16.9],[187,24.2,10.2,22.8,3,16.9],[193.5,30.6,13.6,31.2,3.2,16.9],
+ [197,31.6,14.2,31.2,3,16.9],[201,33,14.75,36,1.5,14.75],[204,34.6,14.75,37.5,1.4,14.75],
+ // salle 4 : la lumière monte, le tableau, recul pour lire le cartel, puis le miroir
+ [205,35.2,14.75,37.5,1.4,14.75],[209,37,14.75,37.8,1.45,14.75],[212,38.4,14.65,43.9,1.5,14.5],[219,40.8,14.5,43.9,1.5,14.5],[225,41.6,14.45,43.9,1.77,14.42],
+ [229,40.6,15.1,43.9,1.45,15.3],[232.8,40.6,15.1,43.9,1.45,15.3],
+ [239,41.2,13.6,40,1.55,12.1],[242,40.15,13.25,40,1.58,12.1],[246,40.2,13.25,40,1.58,12.1],[249,42.4,12.6,42.7,1.5,9],
+ // salle 5 : le noir, le tableau, puis le cartel en approchant de la sortie
+ [251,42.7,11.4,42.8,1.6,8],[254.5,42.75,9.6,43,2.3,-.9],[259,42.9,7.6,43,2.4,-.9],[266,43,6.9,43,2.4,-.9],[272,43,6.1,43,2.5,-.9],[276,43,6,42.9,1,-.9],[280,43,6,41.6,2.6,-.9],
+ [285,44.5,4.3,44.6,2,-.9],[290.5,44.5,4.3,44.6,2,-.9],[294,45.5,3.4,49,1.4,1.2],[298,48.3,1.25,50,1.45,1.2],
+ [300,49.6,1.2,55,1.45,1.2],[307,51.3,1.15,55,1.45,1.2],[310,51.9,1,52.4,1.45,2.3],[316,52,1,52.4,1.45,2.3],[320,53.6,1.2,60,1.45,1],[328,54.2,1.2,62,1.5,.8]];
+const STEPS=[0,20,48,95,121,205,251,300],TOUR_END=331;
 function cr(a,b,c,d,t){const t2=t*t,t3=t2*t;return .5*((2*b)+(-a+c)*t+(2*a-5*b+4*c-d)*t2+(-a+3*b-3*c+d)*t3)}
 function tourAt(t){let i=0;while(i<TOUR.length-2&&TOUR[i+1][0]<=t)i++;
   const k0=TOUR[Math.max(0,i-1)],k1=TOUR[i],k2=TOUR[Math.min(TOUR.length-1,i+1)],k3=TOUR[Math.min(TOUR.length-1,i+2)];
@@ -1160,16 +1245,63 @@ veil.addEventListener('pointerdown',e=>{if(document.body.classList.contains('rea
 window.addEventListener('keydown',e=>{if(!st.started&&document.body.classList.contains('ready')&&(e.key==='Enter'||e.key===' '||e.key.startsWith('Arrow')))start()});
 
 // ---------------------------------------------------------------- avatar (n'apparaît que dans le miroir)
-function buildAvatar(){const g=new Geo();
-  const ellip=(c,r,col)=>{const base=g.count,NU=16,NV=10;for(let j=0;j<=NV;j++)for(let i=0;i<=NU;i++){const th=j/NV*Math.PI,ph=i/NU*TAU;
+// Visiteur articulé, sobre : manteau sombre, pantalon, chaussures, mains et visage. Chaque membre est un petit maillage
+// (révolution ou ellipsoïde) posé sur son articulation ; la marche (pas de la caméra) anime jambes, genoux, bras et coudes,
+// la tête suit l'inclinaison du regard. Faces avant vers -z (le regard de la caméra), pieds à y = 0, yeux à y = 1,6.
+const AV={};
+function buildAvatar(){
+  const ellip=(g,c,r,col,NU,NV)=>{NU=NU||16;NV=NV||10;const base=g.count;for(let j=0;j<=NV;j++)for(let i=0;i<=NU;i++){const th=j/NV*Math.PI,ph=i/NU*TAU;
       const n=[Math.sin(th)*Math.cos(ph),Math.cos(th),Math.sin(th)*Math.sin(ph)];g.push([c[0]+n[0]*r[0],c[1]+n[1]*r[1],c[2]+n[2]*r[2]],V.norm([n[0]/r[0],n[1]/r[1],n[2]/r[2]]),col,[0,0,0],[0,0,0],0,[0,0])}
     for(let j=0;j<NV;j++)for(let i=0;i<NU;i++){const a=base+j*(NU+1)+i,b=a+1,c2=a+NU+1,d=c2+1;g.idx.push(a,c2,b,b,c2,d)}};
-  const coat=[.12,.11,.115],tr=[.04,.04,.045],sk=[.5,.35,.27],hr=[.04,.03,.022];
-  ellip([-.1,.45,0],[.085,.46,.09],tr);ellip([.1,.45,0],[.085,.46,.09],tr);
-  ellip([0,1.1,0],[.21,.36,.13],coat);ellip([0,1.36,0],[.235,.09,.125],coat);
-  ellip([-.265,1.06,.01],[.06,.32,.07],coat);ellip([.265,1.06,.01],[.06,.32,.07],coat);
-  ellip([0,1.5,0],[.05,.07,.05],sk);ellip([0,1.635,-.01],[.092,.118,.105],sk);ellip([0,1.675,.012],[.098,.09,.108],hr);
-  AVATAR=uploadGeo(g)}
+  // surface de révolution autour de l'axe y : prof = [[y, rayon], ...] de haut en bas ; kz = aplatissement avant/arrière ; oz = décalage en z
+  const lathe=(g,prof,col,kz,oz,NU)=>{NU=NU||14;kz=kz||1;oz=oz||0;const base=g.count,NV=prof.length-1;
+    for(let j=0;j<=NV;j++){const [y,r]=prof[j],p0=prof[Math.max(0,j-1)],p1=prof[Math.min(NV,j+1)],dy=p1[0]-p0[0],dr=p1[1]-p0[1];
+      const L=Math.hypot(dy,dr)||1,nr=-dy/L,ny=dr/L; // normale du profil (parcouru de haut en bas), tournée vers l'extérieur
+      for(let i=0;i<=NU;i++){const a=i/NU*TAU,cs=Math.cos(a),sn=Math.sin(a);
+        g.push([cs*r,y,oz+sn*r*kz],V.norm([cs*nr,ny,sn*nr/kz]),col,[0,0,0],[0,0,0],0,[0,0])}}
+    for(let j=0;j<NV;j++)for(let i=0;i<NU;i++){const a=base+j*(NU+1)+i,b=a+1,c2=a+NU+1,d=c2+1;g.idx.push(a,c2,b,b,c2,d)}};
+  const coat=[.105,.098,.094],coat2=[.085,.08,.077],tr=[.05,.05,.056],sh=[.03,.022,.018],sk=[.52,.37,.29],hr=[.045,.032,.024],shirt=[.5,.49,.47];
+  const part=fn=>{const g=new Geo();fn(g);return uploadGeo(g)};
+  // tronc (pivot : bassin, y = 0,93) — veste qui couvre le haut des cuisses, épaules arrondies, col de chemise
+  AV.torso=part(g=>{lathe(g,[[.56,0],[.555,.06],[.535,.135],[.5,.185],[.44,.2],[.33,.19],[.2,.17],[.06,.162],[-.06,.168],[-.13,.158],[-.135,0]],coat,.6);
+    ellip(g,[0,.47,-.096],[.042,.07,.022],shirt,10,8);                                   // encolure de chemise
+    ellip(g,[-.052,.39,-.104],[.04,.13,.016],coat2,10,8);ellip(g,[.052,.39,-.104],[.04,.13,.016],coat2,10,8); // revers
+    lathe(g,[[.62,.052],[.535,.058],[.52,0]],shirt,.95,.004,12)});
+  // tête et cou (pivot : base du cou, y = 1,47)
+  AV.head=part(g=>{lathe(g,[[.13,.048],[.02,.05],[0,0]],sk,1,0,12);
+    ellip(g,[0,.165,-.004],[.079,.108,.094],sk);
+    ellip(g,[0,.19,.02],[.086,.1,.094],hr);                        // chevelure (calotte et nuque)
+    ellip(g,[-.066,.175,.012],[.026,.06,.07],hr,10,8);ellip(g,[.066,.175,.012],[.026,.06,.07],hr,10,8); // tempes
+    ellip(g,[0,.215,-.03],[.08,.05,.07],hr,12,8);                  // mèche sur le front
+    ellip(g,[0,.148,-.098],[.013,.024,.018],sk,8,6);               // nez
+    ellip(g,[-.079,.155,.004],[.012,.024,.016],sk,8,6);ellip(g,[.079,.155,.004],[.012,.024,.016],sk,8,6); // oreilles
+    ellip(g,[-.031,.172,-.083],[.016,.008,.01],[.07,.05,.045],8,6);ellip(g,[.031,.172,-.083],[.016,.008,.01],[.07,.05,.045],8,6); // orbites
+    ellip(g,[0,.108,-.086],[.022,.006,.01],[.3,.17,.15],8,6)});   // bouche
+  // bras (pivot : épaule) : manche ; avant-bras (pivot : coude) : manche, poignet, main
+  AV.uarm=part(g=>lathe(g,[[.04,0],[.03,.042],[0,.056],[-.14,.05],[-.27,.045],[-.3,.042],[-.31,0]],coat,1,0,12));
+  AV.farm=part(g=>{lathe(g,[[.02,0],[0,.044],[-.2,.038],[-.235,.036],[-.24,0]],coat,1,0,12);
+    ellip(g,[0,-.25,0],[.022,.03,.026],sk,10,8);ellip(g,[0,-.31,-.005],[.021,.062,.042],sk,10,8)});
+  // cuisse (pivot : hanche), jambe et chaussure (pivot : genou)
+  AV.thigh=part(g=>lathe(g,[[.05,0],[.03,.07],[0,.08],[-.2,.068],[-.4,.056],[-.43,0]],tr,1,0,12));
+  AV.shin=part(g=>{lathe(g,[[.02,0],[0,.056],[-.2,.05],[-.36,.042],[-.4,.04],[-.41,0]],tr,1,0,12);
+    ellip(g,[0,-.425,-.04],[.047,.038,.125],sh,12,8)});
+  AVATAR=AV}
+// matrices colonnes : translation, rotations
+function mT(x,y,z){return new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,x,y,z,1])}
+function mRx(a){const c=Math.cos(a),s=Math.sin(a);return new Float32Array([1,0,0,0,0,c,s,0,0,-s,c,0,0,0,0,1])}
+function mRz(a){const c=Math.cos(a),s=Math.sin(a);return new Float32Array([c,s,0,0,-s,c,0,0,0,0,1,0,0,0,0,1])}
+// pose du visiteur : phase de marche (2 pas = 1 cycle), amplitude 0..1, inclinaison du regard
+function avatarPose(base){
+  const A=clamp(cam.amp||0,0,1),ph=(cam.step||0)*Math.PI,sw=Math.sin(ph),T=performance.now()/1000;
+  const hip=mul(base,mT(0,.93+.012*A*Math.abs(Math.cos(ph))-.006*A,0)),out=[];
+  const torso=mul(hip,mRx(.03*A));out.push([AV.torso,torso]);
+  const neck=mul(torso,mT(0,.54,0)),head=mul(neck,mRx(clamp(cam.pitch*.6,-.45,.45)+.01*Math.sin(T*1.1)));out.push([AV.head,head]);
+  for(const sd of[-1,1]){const s=sd<0?sw:-sw,kn=Math.max(0,Math.cos(ph+(sd<0?0:Math.PI)));
+    const th=mul(hip,mul(mT(sd*.092,-.02,0),mRx(.42*A*s)));out.push([AV.thigh,th]);
+    const sn=mul(th,mul(mT(0,-.41,0),mRx(-A*(.08+.62*kn*kn))));out.push([AV.shin,sn]);
+    const sh=mul(torso,mul(mT(sd*.198,.47,0),mul(mRz(sd*.05),mRx(-.34*A*s+.02*Math.sin(T*1.1)))));out.push([AV.uarm,sh]);
+    const el=mul(sh,mul(mT(0,-.3,0),mRx(.14+.22*A*Math.max(0,-s))));out.push([AV.farm,el])}
+  return out}
 function buildCurtain(){const m=curtainMesh(0,0),g=new Geo(),n=(m.NU+1)*(m.NV+1);
   for(let k=0;k<n*2;k++)g.push([m.P[k*3],m.P[k*3+1],m.P[k*3+2]],[1,0,0],[.25,.018,.03],[0,0,0],[0,0,0],M.velvet,[0,0]);
   for(let p=0;p<2;p++)for(let j=0;j<m.NV;j++)for(let i=0;i<m.NU;i++){const a=p*n+j*(m.NU+1)+i,b=a+1,c=a+m.NU+1,d=c+1;g.idx.push(a,c,b,b,c,d)}
@@ -1316,7 +1448,11 @@ function drawScene(VP,eye,clip,avatar,mirror,camM){
   const near=cam.x>32&&cam.x<45&&cam.z>11&&cam.z<17.5;
   g.uniform3fv(u.uKeyCol,[1.0,.74,.5]);g.uniform3fv(u.uKeyDir,V.norm([.8,.35,.5]));g.uniform3fv(u.uAmb,[.09,.06,.042]);
   if(near){g.uniform1i(u.uMode,2);g.uniform3fv(u.uCurtW,[.16,.15,.14]);g.uniform3fv(u.uCurtE,[.006,.004,.003]);g.bindVertexArray(CURT.mesh.vao);g.drawElements(g.TRIANGLES,CURT.mesh.n,g.UNSIGNED_INT,0)}
-  if(avatar){g.uniform1i(u.uMode,1);g.uniformMatrix4fv(u.uModel,false,camM);g.bindVertexArray(AVATAR.vao);g.drawElements(g.TRIANGLES,AVATAR.n,g.UNSIGNED_INT,0)}
+  if(avatar){g.uniform1i(u.uMode,1);
+    // éclairé comme la salle 4 : lumière rasante venant du projecteur (direction réelle depuis le visiteur), pénombre tant que la salle n'est pas allumée
+    const kd=V.norm(V.sub(RAKE.p,[cam.x,1.3,cam.z]));g.uniform3fv(u.uKeyDir,kd);g.uniform3fv(u.uAmb,V.sc([.07,.045,.034],.3+.7*dyn));
+    for(const [m,M4] of avatarPose(camM)){g.uniformMatrix4fv(u.uModel,false,M4);g.bindVertexArray(m.vao);g.drawElements(g.TRIANGLES,m.n,g.UNSIGNED_INT,0)}
+    g.uniformMatrix4fv(u.uModel,false,I4)}
   if(mirror){const Q=R_.mir;g.useProgram(Q.p);g.uniformMatrix4fv(Q.u.uVP,false,VP);g.uniformMatrix4fv(Q.u.uModel,false,I4);g.uniformMatrix4fv(Q.u.uMVP,false,mirror);
     g.uniform3fv(Q.u.uC,MIRROR.c);g.uniform1f(Q.u.uR,MIRROR.r);g.activeTexture(g.TEXTURE0);g.bindTexture(g.TEXTURE_2D,R_.mirT);g.uniform1i(Q.u.uS,0);
     g.bindVertexArray(MMESH.vao);g.drawElements(g.TRIANGLES,MMESH.n,g.UNSIGNED_INT,0)}
@@ -1366,7 +1502,8 @@ function loop(now){const T=now/1000,raw=lastT?T-lastT:0,dt=Math.min(.05,lastT?T-
   requestAnimationFrame(loop)}
 // accès de test
 window.__qtl={go(x,z,yaw,pitch){cam.x=x;cam.z=z;cam.yaw=cam.ty=yaw;cam.pitch=cam.tp=pitch||0;st.space=spaceAt(x,z)},tour(t){st.mode='auto';st.tour=t;snapTour();document.body.classList.add('auto')},
-  exp(e){st.logE=Math.log(e)},adapt(){const k=GKEY[(spaceAt(cam.x,cam.z)||{id:'S0'}).id];st.logE=Math.log(GRADE[k].e);st.grade={...GRADE[k],tint:[...GRADE[k].tint]}},start,st,cam,dyn(v){st.dynT=v},getLite:()=>LITE,setLite(v){applyLite(v,true)},audio:()=>AU};
+  exp(e){st.logE=Math.log(e)},adapt(){const k=GKEY[(spaceAt(cam.x,cam.z)||{id:'S0'}).id];st.logE=Math.log(GRADE[k].e);st.grade={...GRADE[k],tint:[...GRADE[k].tint]}},start,st,cam,dyn(v){st.dynT=v},getLite:()=>LITE,setLite(v){applyLite(v,true)},audio:()=>AU,cartels:CARTEL,tourAt,freeAt,floorY,
+  tick(n,dt){dt=dt||1/60;const T=performance.now()/1000;for(let i=0;i<n;i++)update(dt,T+i*dt);render(T)}};
 boot();
 
 })();
